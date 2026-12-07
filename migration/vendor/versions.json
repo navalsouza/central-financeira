@@ -1,0 +1,27 @@
+[
+  {
+    "path": "migration/vendor/barraca-diarias.js",
+    "source": "navalsouza/controle-barraca/migration/diarias.js",
+    "blob": "4c9ed7f6212a25d8d567dbe3c4432e7a865e0fd4"
+  },
+  {
+    "path": "migration/vendor/barraca-legacy.js",
+    "source": "navalsouza/controle-barraca/migration/legacy.js",
+    "blob": "f459ef4bacf750fb122ac04132a86f469d8ae7d9"
+  },
+  {
+    "path": "migration/vendor/barraca-business.js",
+    "source": "navalsouza/controle-barraca/migration/business.js",
+    "blob": "d264a3e010ff1af48993ed14008cc3b3194ef812"
+  },
+  {
+    "path": "migration/vendor/estoque-legacy.js",
+    "source": "navalsouza/controle-estoque/migration/legacy.js",
+    "blob": "8bf833a3100eefc3d04366d53d2cc4de5fe89aff"
+  },
+  {
+    "path": "migration/vendor/estoque-fifo.js",
+    "source": "navalsouza/controle-estoque/migration/fifo.js",
+    "blob": "20659cb32c3551567137deb618e9b8f85a304053"
+  }
+]

@@ -1,0 +1,27 @@
+/* Análises gerenciais sobre a consolidação. Não modifica dados nem fabrica meses ausentes. */
+(function(root){'use strict';
+const check=(ok,m)=>{if(!ok)throw Error(m)};
+const mean=(a,k)=>a.reduce((n,x)=>n+x[k],0)/a.length;
+const previous=m=>{const [y,n]=m.split('-').map(Number);return n===1?(y-1)+'-12':y+'-'+String(n-1).padStart(2,'0')};
+const variation=(a,b)=>b===0||b==null?null:(a-b)/Math.abs(b)*100;
+function analyze(data,selected){
+ check(data?.schema==='central-integrated-v1','Dados consolidados obrigatórios.');
+ const months=[...new Set(data.events.map(e=>e.date.slice(0,7)))].sort();
+ const monthly=months.map(m=>root.CentralIntegrated.summary(data,m));
+ if(!months.length)return {months:[],monthly:[],current:null,previous:null,variations:null,seasonality:[],vacation:{available:false,reason:'Sem histórico.'},warnings:data.warnings||[]};
+ const month=selected||months.at(-1);check(months.includes(month),'Competência sem registros.');
+ const current=monthly.find(x=>x.month===month),prior=monthly.find(x=>x.month===previous(month))||null;
+ const variations=prior?{sales:variation(current.sale,prior.sale),operatingResult:variation(current.operatingResult,prior.operatingResult),marginPoints:current.margin==null||prior.margin==null?null:current.margin-prior.margin,cmv:variation(current.stockConsumed,prior.stockConsumed)}:null;
+ const dailySales=new Map();for(const e of data.events){if(e.kind==='sale')dailySales.set(e.date,(dailySales.get(e.date)||0)+e.cents)}
+ // Sem pressupor fechamento mensal completo: sazonalidade é descritiva, não previsão.
+ const groups=new Map();for(const x of monthly){const k=x.month.slice(5);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ const seasonality=[...groups].map(([monthNumber,rows])=>({monthNumber,observations:rows.length,averageSales:Math.round(mean(rows,'sale')),averageResult:Math.round(mean(rows,'operatingResult')),averageMargin:rows.filter(x=>x.margin!==null).length?mean(rows.filter(x=>x.margin!==null),'margin'):null})).sort((a,b)=>a.monthNumber.localeCompare(b.monthNumber));
+ const repeated=seasonality.filter(x=>x.observations>=2);
+ const vacation={available:false,reason:repeated.length<3?'Histórico insuficiente: são necessários pelo menos três meses do calendário com repetição em dois anos.':'A completude dos meses não foi confirmada. Valide os fechamentos antes de sugerir férias.',candidate:repeated.length>=3?[...repeated].sort((a,b)=>a.averageResult-b.averageResult||a.averageSales-b.averageSales)[0]:null};
+ const ranking=key=>[...monthly].filter(x=>x[key]!=null).sort((a,b)=>b[key]-a[key]||a.month.localeCompare(b.month)).map(x=>({month:x.month,value:x[key]}));
+ let accumulated=0;const total=current.costs.reduce((n,x)=>n+x.cents,0);const abc=current.costs.map(x=>{const prior=total?accumulated/total:0;accumulated+=x.cents;return {...x,share:total?x.cents/total*100:0,accumulated:total?accumulated/total*100:0,abc:prior<.8?'A':prior<.95?'B':'C'}});
+ const alerts=[];if(!prior)alerts.push('Mês anterior sem registros; comparação indisponível.');if(current.estimatedCash===null)alerts.push('Caixa histórico sem comprovação das datas de pagamento e recebimento.');if(current.margin!==null&&current.margin<0)alerts.push('Resultado operacional negativo no período.');if(variations?.marginPoints<0)alerts.push('Margem inferior à do mês anterior; confira CMV e despesas.');if(!current.stockConsumed)alerts.push('Sem consumo comercial registrado no mês; confirme cobertura do estoque.');alerts.push('Resultados históricos podem conter meses incompletos; confira fechamentos.');
+ return {months,monthly,current,previous:prior,variations,seasonality,vacation,rankings:{sales:ranking('sale'),result:ranking('operatingResult'),margin:ranking('margin')},abc,alerts,warnings:data.warnings||[],salesDays:dailySales.size};
+}
+root.CentralAnalysis={analyze};
+})(globalThis);

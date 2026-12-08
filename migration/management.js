@@ -23,10 +23,10 @@ function snapshot(r){const out=Object.fromEntries(metrics.map(k=>[k,integer(r[k]
 function close(s,data,m,{id:uid,at,source,note:obs,confirmed}){
  const prior=replay(s).closures.filter(e=>e.month===m).at(-1);
  check(data.events.some(e=>e.date.slice(0,7)===m),'Competência sem registros.');
- const r=root.CentralIntegrated.summary(data,m);
+ const r=root.CentralIntegrated.summary(data,m);check(r.resultKnown,'Fechamento bloqueado: faltam registros de vendas ou consumo comercial.');
  return apply(s,{type:'close',id:uid,month:m,at,source,note:obs,confirmed,parent:prior?.id||null,snapshot:snapshot(r)})
 }
-function goals(s,r){return replay(s).goals.filter(x=>x.month===r.month).map(g=>{const actual=g.kind==='FATURAMENTO'?r.sale:g.kind==='RESULTADO'?r.operatingResult:r.margin===null?null:Math.round(r.margin*100);return {...g,actual,progress:actual===null||g.target===0?null:actual/g.target*100,status:actual===null?'SEM BASE':actual>=g.target?'ATINGIDA':'ABAIXO'}})}
+function goals(s,r){return replay(s).goals.filter(x=>x.month===r.month).map(g=>{const actual=g.kind==='FATURAMENTO'?(r.salesRecorded?r.sale:null):g.kind==='RESULTADO'?(r.resultKnown?r.operatingResult:null):r.margin===null?null:Math.round(r.margin*100);return {...g,actual,progress:actual===null||g.target===0?null:actual/g.target*100,status:actual===null?'SEM BASE':actual>=g.target?'ATINGIDA':'ABAIXO'}})}
 function forecast(s,months,base){
  const closed=replay(s).closures;const map=new Map();for(const c of closed)if(c.month<=base)map.set(c.month,c);
  const rows=[...map.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-6);
@@ -39,6 +39,6 @@ function forecast(s,months,base){
  for(let i=0;i<months;i++){m=next(m);const scenarios={};for(const [k,f] of [['conservador',.9],['referencia',1],['otimista',1.1]]){const revenue=Math.round(sale*f),result=revenue-Math.round(variable*f)-Math.round(fixed);scenarios[k]={revenue,result,margin:revenue?result/revenue*100:null}}future.push({month:m,scenarios})}
  return {available:true,observations:rows.length,reason:'Cenários ilustrativos com média dos fechamentos; CMV proporcional às vendas, demais custos constantes. Não são previsões garantidas.',future}
 }
-function price(r,change,volume){check(Number.isFinite(change)&&change>=-99&&change<=500&&Number.isFinite(volume)&&volume>=-100&&volume<=500,'Percentual fora do limite.');check(r.sale>0,'Faturamento insuficiente.');const f=1+volume/100,revenue=Math.round(r.sale*(1+change/100)*f),cmv=Math.round(r.stockConsumed*f),result=revenue-cmv-r.laborAccrued-r.expense;return {revenue,cmv,result,margin:revenue?result/revenue*100:null,delta:result-r.operatingResult}}
+function price(r,change,volume){check(Number.isFinite(change)&&change>=-99&&change<=500&&Number.isFinite(volume)&&volume>=-100&&volume<=500,'Percentual fora do limite.');check(r.resultKnown&&r.sale>0,'Faturamento ou consumo insuficiente para simulação.');const f=1+volume/100,revenue=Math.round(r.sale*(1+change/100)*f),cmv=Math.round(r.stockConsumed*f),result=revenue-cmv-r.laborAccrued-r.expense;return {revenue,cmv,result,margin:revenue?result/revenue*100:null,delta:result-r.operatingResult}}
 root.CentralManagement={empty,replay,apply,close,goals,forecast,price,snapshot};
 })(globalThis);

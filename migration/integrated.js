@@ -9,6 +9,7 @@ const money=n=>{const c=Math.round(n*100);check(typeof n==='number'&&Number.isFi
 const day=n=>{check(typeof n==='number'&&Number.isFinite(n)&&n>0&&n<100000,'Data de origem inválida.');return new Date((Math.floor(n)-25569)*86400000).toISOString().slice(0,10)};
 const kinds=['sale','laborAccrued','laborPaid','expense','stockConsumed','stockPurchased','reimbursable','personal','reimbursementReceived','contribution','withdrawal','asset','legacyAdvance','legacyInvestment','legacyExpenseDetail'];
 function collect(barraca,estoque){
+ check(!estoque?.archive?.products?.some(p=>p.id==='p-homologacao'),'Estoque de homologação não pode integrar resultados reais.');
  root.BarracaBusiness.verify(barraca);check(barraca.archive,'Histórico da Barraca obrigatório.');
  const stock=root.EstoqueFIFO.replay(estoque),events=[],warnings=[];
  const add=(origin,id,date,kind,cents,extra={})=>{integer(cents);check(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date),'Data inválida.');events.push({origin,id,date,kind,cents,...extra})};

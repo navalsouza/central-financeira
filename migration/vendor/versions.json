@@ -22,6 +22,6 @@
   {
     "path": "migration/vendor/estoque-fifo.js",
     "source": "navalsouza/controle-estoque/migration/fifo.js",
-    "blob": "20659cb32c3551567137deb618e9b8f85a304053"
+    "blob": "635a5e970d4ff521bb9dbbadb0ef0c2875dbbea2"
   }
 ]

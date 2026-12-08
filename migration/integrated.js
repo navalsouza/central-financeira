@@ -39,12 +39,12 @@ function collect(barraca,estoque){
 }
 function summary(data,month){
  check(data?.schema==='central-integrated-v1'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month),'Competência inválida.');
- const v=Object.fromEntries(kinds.map(k=>[k,0])),seen=new Map(),costs=new Map();let historical=false;
- for(const e of data.events){check(kinds.includes(e.kind),'Evento desconhecido.');integer(e.cents);const key=e.origin+'|'+e.id,signature=JSON.stringify(e);if(seen.has(key)){check(seen.get(key)===signature,'Evento conflitante.');continue}seen.set(key,signature);if(e.date.slice(0,7)!==month)continue;v[e.kind]+=e.cents;if(e.legacy)historical=true;if(e.kind==='stockConsumed'){const k=e.productId;const x=costs.get(k)||{productId:k,product:e.product,cents:0,quantity:0};x.cents+=e.cents;x.quantity+=e.quantity;costs.set(k,x)}}
+ const v=Object.fromEntries(kinds.map(k=>[k,0])),seen=new Map(),costs=new Map();let historical=false,salesRecorded=false,consumptionRecorded=false;
+ for(const e of data.events){check(kinds.includes(e.kind),'Evento desconhecido.');integer(e.cents);const key=e.origin+'|'+e.id,signature=JSON.stringify(e);if(seen.has(key)){check(seen.get(key)===signature,'Evento conflitante.');continue}seen.set(key,signature);if(e.date.slice(0,7)!==month)continue;v[e.kind]+=e.cents;if(e.kind==='sale')salesRecorded=true;if(e.kind==='stockConsumed')consumptionRecorded=true;if(e.legacy)historical=true;if(e.kind==='stockConsumed'){const k=e.productId;const x=costs.get(k)||{productId:k,product:e.product,cents:0,quantity:0};x.cents+=e.cents;x.quantity+=e.quantity;costs.set(k,x)}}
  const gross=v.sale-v.stockConsumed,operatingResult=gross-v.laborAccrued-v.expense;
  const fullNewPeriod=!!data.coverage.barracaCutover&&!!data.coverage.estoqueCutover&&month+'-01'>=data.coverage.barracaCutover&&month+'-01'>=data.coverage.estoqueCutover&&!historical;
- const estimatedCash=fullNewPeriod?v.sale-v.laborPaid-v.expense-v.stockPurchased+v.reimbursementReceived+v.contribution-v.withdrawal-v.asset:null;
- return {...v,month,gross,operatingResult,margin:v.sale?operatingResult/v.sale*100:null,estimatedCash,cashStatus:fullNewPeriod?'estimado: vendas e compras consideradas recebidas/pagas no dia':'histórico ou período de transição: caixa não comprovado',costs:[...costs.values()].sort((a,b)=>b.cents-a.cents),warnings:data.warnings};
+ const estimatedCash=fullNewPeriod&&salesRecorded?v.sale-v.laborPaid-v.expense-v.stockPurchased+v.reimbursementReceived+v.contribution-v.withdrawal-v.asset:null;
+ return {...v,month,gross,operatingResult,salesRecorded,consumptionRecorded,resultKnown:salesRecorded&&consumptionRecorded,margin:salesRecorded&&consumptionRecorded&&v.sale?operatingResult/v.sale*100:null,estimatedCash,cashStatus:fullNewPeriod&&salesRecorded?'estimado: vendas e compras consideradas recebidas/pagas no dia':'histórico ou período de transição: caixa não comprovado',costs:[...costs.values()].sort((a,b)=>b.cents-a.cents),warnings:data.warnings};
 }
 root.CentralIntegrated={collect,summary};
 })(globalThis);

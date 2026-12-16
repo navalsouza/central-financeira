@@ -29,7 +29,17 @@ function create({getToken,getAccount,hash,fetcher=(...a)=>fetch(...a),byteLength
  const [b2,e2]=await Promise.all([head(sources.barraca,token),head(sources.estoque,token)]);check(b2.id===b.id&&b2.hash===b.hash&&e2.id===e.id&&e2.hash===e.hash,'Uma das fontes mudou durante a leitura; atualize novamente.');
  await account(token,expected);return {data:root.CentralIntegrated.collect(bs,es),versions:{barraca:b.id,estoque:e.id}};
  }finally{busy=false}}
- return {identify:()=>account(getToken(),null),load};
+ async function loadBarraca(){
+  check(!busy,'Leitura em andamento.');busy=true;
+  try{
+   const token=getToken(),expected=getAccount();check(token&&expected,'Conecte o Drive da Barraca.');
+   const a=await account(token,expected),b=await head(sources.barraca,token),state=await read(sources.barraca,b,token),again=await head(sources.barraca,token);
+   check(b.id===again.id&&b.hash===again.hash,'A Barraca mudou durante a consulta.');
+   const final=await account(token,expected);check(a.email===final.email,'Conta alterada.');
+   return {backup:{format:'barraca-pilot-v1',data:state},source:'drive',email:final.email,version:b.id};
+  }finally{busy=false}
+ }
+ return {identify:()=>account(getToken(),null),load,loadBarraca};
 }
 root.CentralDriveRead={create,chooseHead};
 })(globalThis);

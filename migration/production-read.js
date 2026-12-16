@@ -1,0 +1,28 @@
+(function(root){'use strict';
+const endpoint='https://controle-estoque-api-producao.cb-souza03.workers.dev/api/central/stock';
+const check=(v,m)=>{if(!v)throw Error(m)};
+const normalizeEmail=x=>typeof x==='string'?x.trim().toLowerCase():'';
+function create({getToken,getBarraca,fetcher=(...a)=>fetch(...a),importer=root.CentralStockImport.read}){
+ let busy=false;
+ async function load(){
+  check(!busy,'Consulta em andamento.');busy=true;
+  try{
+   const token=getToken();check(typeof token==='string'&&token.length>0,'Entre com o Google para consultar o estoque.');
+   const r=await fetcher(endpoint,{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error'});
+   check(getToken()===token,'Sessão alterada.');
+   check(r.ok,r.status===401?'Sessão do estoque expirada. Entre novamente.':r.status===403?'Conta sem acesso administrativo ao estoque.':'Fonte de produção indisponível (HTTP '+r.status+').');
+   const x=await r.json();check(x?.format==='estoque-central-read-v1'&&normalizeEmail(x.email).includes('@')&&typeof x.checkedAt==='string'&&Number.isFinite(Date.parse(x.checkedAt)),'Resposta de produção inválida.');
+   check(getToken()===token,'Sessão alterada.');
+   const b=await getBarraca();
+   check(b?.backup&&['drive','local'].includes(b.source),'Fonte da Barraca inválida.');
+   if(b.source==='drive')check(normalizeEmail(b.email)===normalizeEmail(x.email),'As contas Google das fontes são diferentes.');
+   check(getToken()===token,'Sessão alterada.');
+   const result=await importer(b.backup,x.envelope,{mode:'production'});
+   check(getToken()===token,'Sessão alterada.');
+   return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null};
+  }finally{busy=false}
+ }
+ return {load};
+}
+root.CentralProductionRead={create};
+})(globalThis);

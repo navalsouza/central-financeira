@@ -6,6 +6,8 @@ import '../migration/vendor/estoque-legacy.js';
 import '../migration/vendor/estoque-fifo.js';
 import '../migration/integrated.js';
 import '../migration/stock-import.js';
+import '../migration/production-read.js';
+import '../migration/drive-read.js';
 const B=globalThis.BarracaBusiness,F=globalThis.EstoqueFIFO,L=globalThis.EstoqueLegacy,C=globalThis.CentralIntegrated,I=globalThis.CentralStockImport;
 const h=['Data','Vendas (R$)','Comissão Jhuly (R$)','Extra Jhuly (R$)','Adiant. Jhuly (R$)','Saldo Jhuly (R$)','Selma trabalhou?','Diária Selma (R$)','Total Funcionários (R$)','Despesas (R$)','Resultado líquido (R$)','Observação'];
 const b={'Lançamentos':[h,['2026-01-05',1000,100,0,0,100,'Sim',80,180,50,770,'Exemplo']],'Funcionários':[[],[],['Nome','Regime','Valor diária (R$)','Ativo','Observação']],'_Jornadas':[[],[],['Data','Funcionário','Valor do dia (R$)','Origem','Observação','ID']],'Despesas':[[]],'Investimentos':[[]]};
@@ -32,3 +34,30 @@ const forbidden=structuredClone(raw);forbidden.Produtos[1][0]='p-homologacao';fo
 const fake=await envelope({format:'estoque-producao-estoque-v1',revision:0,state:F.empty(L.importArchive(forbidden),'2026-03-01')});
 await assert.rejects(()=>I.read(barraca,fake),/homologação/);
 console.log('Importação D1: integridade, ambiente, rejeição de recuperação completa, CMV separado de compra, preservação e piloto explícito aprovados.');
+
+const P=globalThis.CentralProductionRead;
+let credential='fictional-id-token',requests=0,stockResponse={format:'estoque-central-read-v1',email:'admin@example.invalid',checkedAt:'2026-12-16T12:00:00Z',envelope:stock};
+let barracaSource={backup:barraca,source:'drive',email:'ADMIN@example.invalid',version:'b1'};
+const fetcher=async(url,init)=>{requests++;assert.equal(url,'https://controle-estoque-api-producao.cb-souza03.workers.dev/api/central/stock');assert.equal(init.method,'GET');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');assert.equal(init.headers.Authorization,'Bearer fictional-id-token');assert.equal('body' in init,false);return {ok:true,json:async()=>structuredClone(stockResponse)}};
+const live=P.create({getToken:()=>credential,getBarraca:async()=>barracaSource,fetcher});
+const got=await live.load();assert.equal(got.revision,0);assert.equal(got.barracaSource,'drive');assert.equal(got.barracaVersion,'b1');assert.deepEqual(got.data,result.data);
+barracaSource={...barracaSource,email:'other@example.invalid'};await assert.rejects(()=>live.load(),/contas Google/);
+barracaSource={backup:barraca,source:'local'};assert.equal((await live.load()).barracaSource,'local');
+stockResponse={...stockResponse,envelope:tampered};await assert.rejects(()=>live.load(),/Hash/);stockResponse={...stockResponse,envelope:stock};
+const denied=P.create({getToken:()=>credential,getBarraca:async()=>{throw Error('should not read Barraca')},fetcher:async()=>({ok:false,status:403})});await assert.rejects(()=>denied.load(),/administrativo/);
+const changed=P.create({getToken:()=>credential,getBarraca:async()=>{credential=null;return barracaSource},fetcher});await assert.rejects(()=>changed.load(),/Sessão alterada/);
+const before=requests;await assert.rejects(()=>live.load(),/Entre com o Google/);assert.equal(requests,before);credential='fictional-id-token';
+let release;const slow=P.create({getToken:()=>credential,getBarraca:()=>new Promise(resolve=>{release=resolve}),fetcher});
+const pending=slow.load();await assert.rejects(()=>slow.load(),/andamento/);while(!release)await Promise.resolve();release(barracaSource);await pending;
+const stateHash=await hash(barraca.data),meta={id:'b1',name:'BARRACA-SNAPSHOT-REAL-n1.json',mimeType:'application/json',appProperties:{marker:'barraca-real-snapshot-v1',parent:'root',hash:stateHash,nonce:'n1'}};
+let headReads=0;
+const drive=globalThis.CentralDriveRead.create({getToken:()=>credential,getAccount:()=> 'drive-account',hash:async raw=>Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))).toString('hex'),fetcher:async(url,init)=>{
+ assert.equal(init.method,'GET');assert.equal(init.redirect,'error');const u=new URL(url);let value;
+ if(u.pathname.endsWith('/about'))value={user:{permissionId:'drive-account',emailAddress:'admin@example.invalid'}};
+ else if(u.pathname.endsWith('/files')){assert.match(u.searchParams.get('q'),/barraca-real-snapshot-v1/);headReads++;value={files:[meta]}}
+ else if(u.searchParams.get('alt')==='media')value={...meta.appProperties,state:barraca.data};
+ else value=meta;
+ return {ok:true,json:async()=>structuredClone(value)};
+}});
+const driveResult=await drive.loadBarraca();assert.equal(headReads,2);assert.equal(driveResult.email,'admin@example.invalid');assert.deepEqual(driveResult.backup,barraca);
+console.log('Leitura D1: método GET exclusivo, contas compatíveis, hash, sessão encerrada, concorrência, Drive somente Barraca e fallback local aprovados.');

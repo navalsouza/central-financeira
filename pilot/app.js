@@ -5,7 +5,7 @@ function row(id,cells){const tr=document.createElement('tr');for(const v of cell
 function cards(id,items){const el=$(id);el.replaceChildren();for(const [label,value] of items){const div=document.createElement('div');div.className='kpi';div.textContent=label;const b=document.createElement('strong');b.textContent=String(value);div.append(b);el.append(div)}}
 const displayMetric=(r,k)=>k==='sale'&&!r.salesRecorded||k==='stockConsumed'&&!r.consumptionRecorded||k==='operatingResult'&&!r.resultKnown||['laborAccrued','expense'].includes(k)&&!r.salesRecorded?null:r[k];
 function panel(id){$(id).open=true}
-function clear(){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;stockToken=null;refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote'])text(id,'');$('bFile').value='';$('eFile').value='';text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
+function clear({keepFiles=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;stockToken=null;refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value=''}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
 function deepSafe(x){let count=0;function scan(v,d){if(++count>500000||d>40)throw Error('Arquivo excede limite de estrutura.');if(v&&typeof v==='object')for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Chave inválida no arquivo.');scan(v[k],d+1)}else if(typeof v==='number'&&!Number.isFinite(v))throw Error('Número inválido.')}scan(x,0);return x}
 async function parse(id){const f=$(id).files[0];if(!f)throw Error('Selecione os dois backups.');if(f.size>6*1024*1024)throw Error('Arquivo excede 6 MiB.');return deepSafe(JSON.parse(await f.text()))}
 function display(d,label){const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=m;$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
@@ -33,7 +33,7 @@ function renderCoverage(a,r){
 }
 
 function demo(){const h=['Data','Vendas (R$)','Comissão Jhuly (R$)','Extra Jhuly (R$)','Adiant. Jhuly (R$)','Saldo Jhuly (R$)','Selma trabalhou?','Diária Selma (R$)','Total Funcionários (R$)','Despesas (R$)','Resultado líquido (R$)','Observação'];const b={'Lançamentos':[h,['2026-01-05',1000,100,0,0,100,'Sim',80,180,50,770,'Exemplo'],['2026-02-05',1200,120,0,0,120,'Sim',80,200,60,940,'Exemplo']],'Funcionários':[[],[],['Nome','Regime','Valor diária (R$)','Ativo','Observação']],'_Jornadas':[[],[],['Data','Funcionário','Valor do dia (R$)','Origem','Observação','ID']],'Despesas':[[]],'Investimentos':[[]]};const e={Produtos:[['ID','Produto','Unidade','EstoqueMinimo','Ativo','CriadoEm','AtualizadoEm','EstoqueIdeal','Categoria','CodigoBarras'],['p1','Produto fictício','un',1,true,46000,46000,10,'Exemplo','']],Lotes:[['ID','ProdutoID','QuantidadeInicial','QuantidadeAtual','PrecoUnitario','CriadoEm','Usuario'],['l1','p1',10,5,10,46000,'Teste']],Movimentacoes:[['ID','DataHora','Tipo','ProdutoID','Produto','Unidade','Quantidade','PrecoUnitario','ValorTotal','Usuario','Detalhe'],['m1',46030,'SAIDA','p1','Produto fictício','un',5,10,50,'Teste','[FINALIDADE:CONSUMO_BARRACA]']],Reembolsos:[['ID','GrupoID','DataHora','Usuario','ProdutoID','Produto','Unidade','Quantidade','CustoUnitario','ValorTotal','Status','PagoEm','Observacao','MovimentoID']]};return C.collect(BarracaBusiness.apply(BarracaBusiness.empty(),{type:'archive',tables:b,cutover:'2026-03-01'}),EstoqueFIFO.empty(EstoqueLegacy.importArchive(e),'2026-03-01'))}
-$('load').onclick=async()=>{if(busy||cloudBusy||productionBusy)return;stopProduction();auto=false;epoch++;refreshCloud();busy=true;const n=++revision;$('load').disabled=true;try{const mode=$('stockSourceMode').value;const [b,e]=await Promise.all([parse('bFile'),parse('eFile')]);if(n!==revision)return;const result=await CentralStockImport.read(b,e,{mode});if(n===revision)display(result.data,'Backups locais · '+result.source)}catch(e){if(n===revision){clear();text('status','Importação bloqueada: '+e.message)}}finally{busy=false;$('load').disabled=false}};
+$('load').onclick=async()=>{if(busy||cloudBusy||productionBusy)return;stopProduction(true);auto=false;epoch++;refreshCloud();busy=true;const n=++revision;$('load').disabled=true;try{const mode=$('stockSourceMode').value;const [b,e]=await Promise.all([parse('bFile'),parse('eFile')]);if(n!==revision)return;const result=await CentralStockImport.read(b,e,{mode});if(n===revision)display(result.data,'Backups locais · '+result.source)}catch(e){if(n===revision){clear();text('status','Importação bloqueada: '+e.message)}}finally{busy=false;$('load').disabled=false}};
 $('demo').onclick=()=>{if(cloudBusy)return;clear();try{display(demo(),'Demonstração fictícia')}catch(e){text('status',e.message)}};$('clear').onclick=()=>{if(vaultBusy)return;if(managementDirty&&!confirm('Há registros gerenciais não exportados. Limpar mesmo assim?'))return;if(vault?.unlocked())vault.lock();management=M.empty();managementDirty=false;clear();vaultRefresh('Registros da sessão removidos; cofre preservado.')};$('month').onchange=render;$('rankBy').onchange=render;
 
 
@@ -65,9 +65,9 @@ function refreshProduction(message){
  $('productionAuto').textContent=productionAuto?'Pausar atualização D1':'Ativar atualização D1';
  if(message)text('productionStatus',message);
 }
-function stopProduction(){
+function stopProduction(keepFiles=false){
  productionEpoch++;productionAuto=false;stockToken=null;
- if(source.startsWith('D1 ao vivo'))clear();refreshProduction('Consulta D1 desconectada.');
+ if(source.startsWith('D1 ao vivo'))clear({keepFiles});refreshProduction('Consulta D1 desconectada.');
 }
 function initProductionIdentity(){
  if(!productionReader||!window.google?.accounts?.id)return;
@@ -75,7 +75,7 @@ function initProductionIdentity(){
   if(!r?.credential||productionBusy||busy||cloudBusy)return;
   if(!confirm('Autorizar consulta somente leitura ao estoque de produção nesta sessão?'))return;
   auto=false;productionEpoch++;stockToken=r.credential;productionAuto=false;
-  if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear();stockToken=credential}
+  if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}
   refreshProduction('Credencial recebida. Atualize para validar o acesso administrativo.');
  }});
  google.accounts.id.renderButton($('productionLogin'),{theme:'outline',size:'large',text:'signin_with'});
@@ -93,7 +93,9 @@ async function refreshProductionData(){
 $('productionReload').onclick=refreshProductionData;
 $('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy)return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};
 $('productionDisconnect').onclick=()=>{stopProduction();window.google?.accounts?.id?.disableAutoSelect()};
-$('productionBarraca').onchange=()=>{productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear();stockToken=credential}refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')};
+function productionSourceChanged(){productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
+$('productionBarraca').onchange=productionSourceChanged;
+$('bFile').onchange=()=>{if($('productionBarraca').value==='local')productionSourceChanged()};
 function refreshCloud(message){
  const connected=!!auth?.getAccount()&&navigator.onLine!==false,loading=cloudBusy||!!auth?.status().busy;
  $('connect').textContent=connected?'Conectado ao Google':'Conectar ao Google';$('connect').style.backgroundColor=connected?'#15803d':'#b91c1c';$('connect').style.color='white';$('connect').style.opacity='1';

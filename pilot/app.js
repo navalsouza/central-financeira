@@ -69,8 +69,9 @@ function refreshCloud(message){
 }
 async function refreshSources(){
  if(!reader||!auth?.getAccount()||cloudBusy||busy)return;
+ if($('stockSourceMode').value!=='legacy'){auto=false;refreshCloud('A leitura Drive disponível é do piloto antigo. Selecione explicitamente Piloto antigo para consultar; a produção D1 utiliza backup local.');return}
  cloudBusy=true;const current=++epoch;refreshCloud('Conferindo as duas fontes...');
- try{const r=await reader.load();if(current!==epoch)return;display(r.data,'Google Drive — leitura conferida');refreshCloud('Atualizado em '+new Date().toLocaleString('pt-BR')+'. Barraca '+r.versions.barraca.slice(-8)+' • Estoque '+r.versions.estoque.slice(-8)+'.')}
+ try{const r=await reader.load();if(current!==epoch)return;display(r.data,'Google Drive — piloto antigo (leitura conferida)');refreshCloud('Atualizado em '+new Date().toLocaleString('pt-BR')+'. Barraca '+r.versions.barraca.slice(-8)+' • Estoque '+r.versions.estoque.slice(-8)+'.')}
  catch(e){if(current!==epoch)return;clear();refreshCloud('Leitura bloqueada: '+e.message+' Use backups locais se necessário.')}
  finally{cloudBusy=false;refreshCloud()}
 }

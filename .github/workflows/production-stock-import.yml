@@ -1,7 +1,7 @@
 name: Integração estoque de produção
 on:
   push:
-    branches: [estoque-producao-v16, leitura-d1-v16, conciliacao-v16, main]
+    branches: [estoque-producao-v16, leitura-d1-v16, conciliacao-v16, barraca-planilha-v16, main]
   pull_request:
 permissions:
   contents: read
@@ -17,6 +17,8 @@ jobs:
         run: node tests/production-stock-import.mjs
       - name: Testar conciliação somente leitura
         run: node tests/reconciliation-regression.mjs
+      - name: Testar planilha atual da Barraca
+        run: node tests/barraca-sheet-regression.mjs
       - name: Conferir sintaxe e build
         run: |
           find migration pilot -name '*.js' -print0 | xargs -0 -n 1 node --check
@@ -24,4 +26,5 @@ jobs:
           test -s dist/migration/stock-import.js
           test -s dist/migration/production-read.js
           test -s dist/migration/reconciliation.js
+          test -s dist/migration/barraca-sheet.js
           test -s dist/pilot/app.js

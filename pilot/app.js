@@ -5,7 +5,7 @@ function row(id,cells){const tr=document.createElement('tr');for(const v of cell
 function cards(id,items){const el=$(id);el.replaceChildren();for(const [label,value] of items){const div=document.createElement('div');div.className='kpi';div.textContent=label;const b=document.createElement('strong');b.textContent=String(value);div.append(b);el.append(div)}}
 const displayMetric=(r,k)=>k==='sale'&&!r.salesRecorded||k==='stockConsumed'&&!r.consumptionRecorded||k==='operatingResult'&&!r.resultKnown||['laborAccrued','expense'].includes(k)&&!r.salesRecorded?null:r[k];
 function panel(id){$(id).open=true}
-function clear({keepFiles=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;stockToken=null;sheetAuth?.disconnect();refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value=''}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
+function clear({keepFiles=false,keepProductionAuth=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;if(!keepProductionAuth){stockToken=null;sheetAuth?.disconnect();}refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value=''}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
 function deepSafe(x){let count=0;function scan(v,d){if(++count>500000||d>40)throw Error('Arquivo excede limite de estrutura.');if(v&&typeof v==='object')for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Chave inválida no arquivo.');scan(v[k],d+1)}else if(typeof v==='number'&&!Number.isFinite(v))throw Error('Número inválido.')}scan(x,0);return x}
 async function parse(id){const f=$(id).files[0];if(!f)throw Error('Selecione os dois backups.');if(f.size>6*1024*1024)throw Error('Arquivo excede 6 MiB.');return deepSafe(JSON.parse(await f.text()))}
 function display(d,label){const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=m;$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
@@ -78,21 +78,26 @@ function refreshProduction(message){
  $('sheetConnect').textContent=sheetConnected?'Planilha autorizada':'Autorizar leitura da planilha';
  $('sheetStatus').textContent=sheetConnected?'Planilha atual autorizada para leitura.':sheetBusy?'Aguardando autorização Google.':'Aguardando autorização de leitura da planilha atual.';
  $('productionReload').disabled=!available;$('productionAuto').disabled=!available;$('productionDisconnect').disabled=!stockToken&&!productionBusy;
- $('productionAuto').textContent=productionAuto?'Pausar atualização D1':'Ativar atualização D1';
+ $('productionAuto').textContent=productionAuto?'Pausar atualização automática':'Ativar atualização automática';
  if(message)text('productionStatus',message);
+ $('productionLogin').hidden=!!stockToken;
+ $('stockConnection').textContent=stockToken?(source.startsWith('D1 ao vivo')?'Estoque: conectado':'Estoque: identidade recebida'):'Estoque: entrar com Google';
+ $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';
 }
 function stopProduction(keepFiles=false){
  productionEpoch++;productionAuto=false;stockToken=null;sheetAuth?.disconnect();
  if(source.startsWith('D1 ao vivo'))clear({keepFiles});refreshProduction('Consulta D1 desconectada.');
 }
+function consultWhenReady(){
+ if($('productionBarraca').value==='sheet'&&stockToken&&sheetAuth?.getAccount())void refreshProductionData();
+}
 function initProductionIdentity(){
  if(!productionReader||!window.google?.accounts?.id)return;
  google.accounts.id.initialize({client_id:CentralConfig.clientId,auto_select:false,callback:r=>{
   if(!r?.credential||productionBusy||busy||cloudBusy||sheetBusy)return;
-  if(!confirm('Autorizar consulta somente leitura ao estoque de produção nesta sessão?'))return;
   auto=false;productionEpoch++;stockToken=r.credential;productionAuto=false;
-  if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}
-  refreshProduction('Credencial recebida. Atualize para validar o acesso administrativo.');
+  if(source.startsWith('D1 ao vivo'))clear({keepFiles:true,keepProductionAuth:true});
+  refreshProduction('Identidade recebida. Aguardando a planilha ou a consulta.');consultWhenReady();
  }});
  google.accounts.id.renderButton($('productionLogin'),{theme:'outline',size:'large',text:'signin_with'});
 }
@@ -103,13 +108,13 @@ async function refreshProductionData(){
   const result=await productionReader.load();if(n!==productionEpoch)return;
   display(result.data,'D1 ao vivo · Barraca '+(result.barracaSource==='sheet'?'planilha atual':result.barracaSource==='drive'?'Drive (snapshot)':'backup local'));
   refreshProduction('Estoque revisão '+result.revision+' · consulta '+new Date(result.checkedAt).toLocaleString('pt-BR')+' · Barraca '+(result.barracaSource==='sheet'?result.barracaRows+' lançamentos · último registro '+result.barracaVersion:result.barracaSource==='drive'?'versão '+result.barracaVersion.slice(-8):'arquivo local, atualidade não comprovada')+'.');
- }catch(e){if(n!==productionEpoch)return;stopProduction();refreshProduction('Consulta bloqueada: '+e.message+' Reconecte ou use os backups locais.')}
+ }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.')}
  finally{productionBusy=false;refreshProduction()}
 }
 $('productionReload').onclick=refreshProductionData;
 $('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy||sheetBusy||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};
 $('productionDisconnect').onclick=()=>{stopProduction();window.google?.accounts?.id?.disableAutoSelect()};
-function productionSourceChanged(){productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
+function productionSourceChanged(){productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo'))clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
 $('productionBarraca').onchange=productionSourceChanged;
 $('bFile').onchange=()=>{if($('productionBarraca').value==='local')productionSourceChanged()};
 function refreshCloud(message){
@@ -135,8 +140,7 @@ function initCloud(){
  sheetAuth=CentralGoogleAuth.create({clientId:cfg.clientId,origin:cfg.origin,requestedScope:CentralBarracaSheet.scope,notify:()=>refreshProduction()});
  sheetReader=CentralBarracaSheet.create({getToken:()=>sheetAuth.getToken(),getAccount:()=>sheetAuth.getAccount()});
  $('sheetConnect').onclick=async()=>{if(sheetBusy||busy||cloudBusy||productionBusy)return;
-  if(!confirm('Autorizar somente leitura no Google Planilhas? O escopo Google permite visualizar todas as suas planilhas; este aplicativo consulta apenas a planilha atual da Barraca, sem escrever.'))return;
-  sheetBusy=true;refreshProduction();try{await sheetAuth.connect({identify:sheetReader.identify,approve:async a=>confirm('Consultar a planilha da Barraca com '+a.email+'?')});refreshProduction('Planilha autorizada. Entre no estoque e clique em Consultar produção.')}catch(e){refreshProduction(e.message)}finally{sheetBusy=false;refreshProduction()}
+  let connected=false;sheetBusy=true;refreshProduction();try{await sheetAuth.connect({identify:sheetReader.identify});connected=true;refreshProduction('Planilha autorizada. A consulta começa assim que as duas fontes estiverem conectadas.')}catch(e){refreshProduction(e.message)}finally{sheetBusy=false;refreshProduction()}if(connected)consultWhenReady();
  };
  $('sheetDisconnect').onclick=()=>{sheetAuth.disconnect();productionAuto=false;productionEpoch++;if(source==='D1 ao vivo · Barraca planilha atual')stopProduction(true);refreshProduction('Autorização da planilha encerrada.')};
  $('connect').onclick=async()=>{if(cloudBusy||busy||productionBusy||sheetBusy)return;cloudBusy=true;refreshCloud();try{await auth.connect({identify:reader.identify,approve:async a=>confirm('Consultar os backups operacionais da conta '+a.email+'?')});refreshCloud('Conta conectada. Atualize as fontes para conferir os backups.')}catch(e){refreshCloud(e.message)}finally{cloudBusy=false;refreshCloud()}};
@@ -144,7 +148,7 @@ function initCloud(){
  $('auto').onclick=async()=>{if(!auth.getAccount())return;auto=!auto;refreshCloud(auto?'Atualização automática ativa nesta aba.':'Atualização automática desativada.');if(auto)await refreshSources()};
  $('disconnect').onclick=()=>{auto=false;auth.disconnect();clear();refreshCloud('Conta desconectada; dados removidos da sessão.')};
  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>{refreshCloud('Conecte a conta Google administrativa.');initProductionIdentity()};script.onerror=()=>refreshCloud('Autorização Google não carregada.');document.head.append(script);
- setInterval(()=>{if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){stopProduction(true);refreshProduction('Autorização da planilha expirada. Reconecte.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
+ setInterval(()=>{if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Autorização da planilha expirada. Autorize novamente a planilha.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
  window.addEventListener('offline',()=>{auto=false;productionAuto=false;productionEpoch++;epoch++;refreshCloud('Sem internet. Última leitura não representa necessariamente o estado atual.')});window.addEventListener('online',()=>refreshCloud('Conexão de rede restabelecida; atualize as fontes.'));
  }catch(e){auth=null;reader=null;refreshCloud(e.message)}
 }

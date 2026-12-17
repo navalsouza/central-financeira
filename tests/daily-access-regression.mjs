@@ -75,3 +75,18 @@ assert.equal(dateContext.displayDate('2026-12-16'),'16/12/2026');
 assert.equal(dateContext.displayMonth('2026-12'),'12/2026');
 assert.equal(dateContext.displayTimestamp('2026-12-17T15:08:37.000Z'),'17/12/2026 15:08:37');
 console.log('SIA: fonte visível no acesso diário, controles antigos separados e datas brasileiras sem alterar competências internas.');
+
+{
+ const start=code.indexOf('function personalSummary('),end=code.indexOf("$('smartPersonal').onclick",start);
+ assert.ok(start>=0&&end>start);
+ const ctx={C:{summary:()=>({sale:100000,salesRecorded:true,laborAccrued:5000,expense:3000,stockConsumed:20000,consumptionRecorded:true,stockPurchased:40000,operatingResult:72000,resultKnown:true})}};
+ vm.runInNewContext(code.slice(start,end),ctx);
+ const summary=ctx.personalSummary({},'2026-12','2026-12-17T12:00:00.000Z');
+ assert.equal(summary.format,'central-personal-summary-v1');assert.equal(summary.operatingResult,72000);assert.equal(summary.purchases,40000);
+ ctx.C.summary=()=>({sale:100000,salesRecorded:true,laborAccrued:5000,expense:3000,stockConsumed:0,consumptionRecorded:false,stockPurchased:40000,operatingResult:92000,resultKnown:false});
+ const incomplete=ctx.personalSummary({},'2026-12','2026-12-17T12:00:00.000Z');
+ assert.equal(incomplete.cmv,null);assert.equal(incomplete.operatingResult,null);
+ assert.match(html,/id="smartPersonal"/);
+ assert.match(code,/Não representa renda pessoal recebida/);
+ console.log('Resumo Personal: valores em centavos, compras separadas do CMV e ausência de resultado não comprovado preservada.');
+}

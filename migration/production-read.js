@@ -8,7 +8,7 @@ function describe(result){
  const stock='Estoque D1: revisão '+result.revision+' · consultado em '+date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
  let barraca;
  if(result.barracaSource==='sheet')barraca='Barraca: planilha atual · '+result.barracaRows+' lançamentos · último registro '+result.barracaVersion;
- else if(result.barracaSource==='drive')barraca='Barraca: cópia do Drive · versão '+String(result.barracaVersion||'').slice(-8)+(result.barracaLastDate?' · último fechamento '+result.barracaLastDate+' · '+result.barracaRows+' dias registrados · '+result.barracaNewRows+' novos fechamentos desde '+result.barracaCutover:'')+' · atualidade não comprovada';
+ else if(result.barracaSource==='drive')barraca='Barraca: cópia do Drive · versão '+String(result.barracaVersion||'').slice(-8)+(result.barracaLastDate&&result.barracaCutover&&Number.isSafeInteger(result.barracaRows)&&Number.isSafeInteger(result.barracaNewRows)?' · último fechamento '+result.barracaLastDate+' · '+result.barracaRows+' dias registrados · '+result.barracaNewRows+' novos fechamentos desde '+result.barracaCutover:'')+' · atualidade não comprovada';
  else barraca='Barraca: arquivo local · atualidade não comprovada';
  return stock+' | '+barraca+'. Leituras independentes; não comprovam fechamento completo.';
 }

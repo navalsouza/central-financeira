@@ -46,3 +46,10 @@ let granted=[];
 const auth=globalThis.CentralGoogleAuth.create({clientId:'123-abc.apps.googleusercontent.com',origin:'https://test.invalid',getOrigin:()=> 'https://test.invalid',requestedScope:S.scope,gis:()=>({hasGrantedAllScopes:(r,...scopes)=>{granted=scopes;return true},initTokenClient:opts=>{assert.equal(opts.scope,S.scope);assert.equal(opts.include_granted_scopes,false);return {requestAccessToken:()=>opts.callback({access_token:'fake',expires_in:3600})}}})});
 await auth.connect({identify:async()=>({id:subject,email:account})});assert.ok(granted.includes('https://www.googleapis.com/auth/spreadsheets.readonly'));assert.ok(!granted.includes('https://www.googleapis.com/auth/drive.file'));auth.disconnect();assert.equal(auth.getToken(),null);
 console.log('Planilha: escopo separado, GET fixo, conta verificada, fechamentos, divergências, falhas e sessão aprovados.');
+
+const receipt=P.describe(combined);
+assert.match(receipt,/Estoque D1: revisão 0/);assert.match(receipt,/1 lançamentos · último registro 2026-11-05/);
+assert.match(receipt,/não comprovam fechamento completo/);assert.match(P.describe({...combined,barracaSource:'local'}),/arquivo local · atualidade não comprovada/);
+assert.match(P.describe({...combined,barracaSource:'drive',barracaVersion:'backup12345678'}),/versão 12345678 · atualidade não comprovada/);
+assert.throws(()=>P.describe({...combined,checkedAt:'invalid'}),/inválido/);
+console.log('Comprovante: horário de consulta, última data registrada, revisões e limites das fontes aprovados.');

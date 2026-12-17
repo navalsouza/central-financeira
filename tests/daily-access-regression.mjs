@@ -6,6 +6,10 @@ const html=readFileSync(new URL('../pilot/index.html',import.meta.url),'utf8');
 assert.match(html,/<details id="sourceSettings">/);
 assert.ok(html.indexOf('id="dailyAccess"')<html.indexOf('id="sourceSettings"'));
 assert.match(html,/id="smartMenu"/);assert.match(html,/id="smartFile" multiple/);
+const allPanels=['history','daily','annual','changes','ranking','inventory','costs','reconciliation','alerts','season','vacation','management','planning','health'];
+for(const id of allPanels)assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1,'painel preservado: '+id);
+assert.equal([...html.matchAll(/class="analysisGrid"/g)].length,4);
+assert.match(html,/<details id="history" class="panel" open>/);
 async function scenario(sheetFirst){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,{value:id==='productionBarraca'?'sheet':'',style:{},replaceChildren(){},append(){}});return elements.get(id)};
  let login,requests=0,connected=false;const imports=[];

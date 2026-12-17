@@ -36,3 +36,24 @@ async function scenario(sheetFirst){
 }
 await scenario(true);await scenario(false);
 console.log('Acesso diário: ambas as ordens, consulta automática e recuperação de falha transitória aprovados.');
+
+const periodCode=readFileSync(new URL('../pilot/period-controls.js',import.meta.url),'utf8');
+assert.match(html,/period-controls\.js\?v=16\.14/);
+for(const id of ['monthPrev','monthNext','monthLatest','productionAuto'])assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1);
+{
+ const elements=new Map(),storage=new Map([['central-financeira-preferred-month-v1','2026-10']]);
+ let mutation,changes=0;
+ function get(id){if(!elements.has(id)){const listeners={};elements.set(id,{value:'',options:[],disabled:true,addEventListener(type,fn){listeners[type]=fn},dispatchEvent(event){changes++;listeners[event.type]?.()},click(){listeners.click?.()}})}return elements.get(id)}
+ const ctx={document:{getElementById:get},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},Event:class{constructor(type){this.type=type}},MutationObserver:class{constructor(fn){mutation=fn}observe(){}}};
+ vm.runInNewContext(periodCode,ctx);
+ const select=get('month');
+ select.options=['2026-12','2026-09','2026-10'].map(value=>({value}));select.value='2026-12';mutation();
+ assert.equal(select.value,'2026-10','restaura competência preferida');assert.equal(changes,1);
+ get('monthPrev').click();assert.equal(select.value,'2026-09');assert.equal(get('monthPrev').disabled,true);
+ get('monthNext').click();assert.equal(select.value,'2026-10');
+ get('monthLatest').click();assert.equal(select.value,'2026-12');assert.equal(get('monthLatest').disabled,true);
+ assert.equal(storage.get('central-financeira-preferred-month-v1'),'2026-12');
+ select.options=[{value:'2026-11'}];select.value='2026-11';mutation();assert.equal(select.value,'2026-11');assert.equal(get('monthNext').disabled,true);
+ assert.equal(storage.size,1,'somente preferência de mês persistida');
+}
+console.log('SIA: competência lembrada, navegação por meses existentes e ausência de dados financeiros no armazenamento de preferências.');

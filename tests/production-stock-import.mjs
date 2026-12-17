@@ -33,6 +33,29 @@ function awaitableBad(){return {...stock,hash:'invalid'}}
 const forbidden=structuredClone(raw);forbidden.Produtos[1][0]='p-homologacao';forbidden.Lotes[1][1]='p-homologacao';for(const row of forbidden.Movimentacoes.slice(1))row[3]='p-homologacao';
 const fake=await envelope({format:'estoque-producao-estoque-v1',revision:0,state:F.empty(L.importArchive(forbidden),'2026-03-01')});
 await assert.rejects(()=>I.read(barraca,fake),/homologação/);
+// Reproduz o formato V16.22: referências fiscais e associações são metadados,
+ // não despesas, vendas ou novas movimentações.
+ const ref='a'.repeat(64),alias='b'.repeat(64);
+ const fiscal={id:'purchase-v1622',date:'2026-03-01',type:'entry',productId:'p1',lotId:'fiscal-lot',quantity:3000,unitCents:1200,actor:'Teste',invoiceRef:ref};
+ const v1622={...F.apply(state,fiscal),invoiceAliases:{[alias]:'p1'}};
+ const latest=await envelope({format:'estoque-producao-estoque-v1',revision:2,state:v1622});
+ const snapshot=JSON.stringify(latest),current=await I.read(barraca,latest);
+ assert.equal(current.revision,2);
+ assert.equal(C.summary(current.data,'2026-03').stockPurchased,3600);
+ assert.equal(current.data.inventory.valueCents,8600);
+ assert.equal(current.data.events.length,result.data.events.length+1);
+ assert.deepEqual(C.summary(current.data,'2026-01'),summary);
+ assert.equal(JSON.stringify(latest),snapshot);
+ const noMetadata=structuredClone(v1622);delete noMetadata.invoiceAliases;delete noMetadata.events.at(-1).invoiceRef;
+ const plain=await I.read(barraca,await envelope({format:'estoque-producao-estoque-v1',revision:2,state:noMetadata}));
+ assert.deepEqual(current.data,plain.data);
+ const duplicate=structuredClone(v1622);duplicate.events.push({...fiscal,id:'duplicate',lotId:'duplicate-lot'});
+ const duplicateEnvelope=await envelope({format:'estoque-producao-estoque-v1',revision:3,state:duplicate});
+ await assert.rejects(()=>I.read(barraca,duplicateEnvelope),/Item da nota já registrado/);
+ const invalidAliases={...v1622,invoiceAliases:{invalid:'p1'}};
+ const invalidEnvelope=await envelope({format:'estoque-producao-estoque-v1',revision:3,state:invalidAliases});
+ await assert.rejects(()=>I.read(barraca,invalidEnvelope),/Associações fiscais inválidas/);
+ console.log('Estoque V16.22: referências fiscais, associações, compras, saldo, preservação de resultados históricos e rejeição de duplicidade aprovados.');
 console.log('Importação D1: integridade, ambiente, rejeição de recuperação completa, CMV separado de compra, preservação e piloto explícito aprovados.');
 
 const P=globalThis.CentralProductionRead;

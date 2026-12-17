@@ -35,7 +35,11 @@ function metadata(c,products,productId){
 }
 function replay(s){
  check(s?.schema===1&&Array.isArray(s.events)&&s.events.length<=100000,'Estado inválido.');
- const base=empty(s.archive,s.cutover),products=clone(base.archive.products),lots=clone(base.archive.lots),moves=[],reimbursements=[],legacyReimbursements=historicalReimbursements(base.archive),seen=new Set();
+ if(Object.hasOwn(s,'invoiceAliases')){
+  const aliases=s.invoiceAliases;
+  check(aliases&&typeof aliases==='object'&&!Array.isArray(aliases)&&Object.keys(aliases).length<=1000&&Object.entries(aliases).every(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v)),'Associações fiscais inválidas.');
+ }
+ const base=empty(s.archive,s.cutover),products=clone(base.archive.products),lots=clone(base.archive.lots),moves=[],reimbursements=[],legacyReimbursements=historicalReimbursements(base.archive),seen=new Set(),invoiceRefs=new Set();
  const getProduct=k=>{const p=products.find(x=>x.id===k);check(p&&p.active,'Produto inexistente ou inativo.');return p};
  let previous=s.cutover;
  for(const c of s.events){
@@ -64,6 +68,7 @@ function replay(s){
   }
   const p=getProduct(c.productId),q=positive(c.quantity),actor=text(c.actor);
   if(c.type==='entry'){
+   if(Object.hasOwn(c,'invoiceRef')){check(typeof c.invoiceRef==='string'&&/^[a-f0-9]{64}$/.test(c.invoiceRef),'Referência de nota inválida.');check(!invoiceRefs.has(c.invoiceRef),'Item da nota já registrado no estoque.');invoiceRefs.add(c.invoiceRef)}
    id(c.lotId);check(!lots.concat(base.archive.quarantine).some(x=>x.id===c.lotId),'Lote já existente.');const price=nonnegative(c.unitCents);
    lots.push({id:c.lotId,productId:p.id,initial:q,remaining:q,unitCents:price,createdSerial:serial(c.date)});
    moves.push({id:c.id,date:c.date,type:'ENTRADA',productId:p.id,quantity:q,cost:value(q,price),actor});

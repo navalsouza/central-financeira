@@ -36,7 +36,11 @@ function create({getToken,getAccount,hash,fetcher=(...a)=>fetch(...a),byteLength
    const a=await account(token,expected),b=await head(sources.barraca,token),state=await read(sources.barraca,b,token),again=await head(sources.barraca,token);
    check(b.id===again.id&&b.hash===again.hash,'A Barraca mudou durante a consulta.');
    const final=await account(token,expected);check(a.email===final.email,'Conta alterada.');
-   return {backup:{format:'barraca-pilot-v1',data:state},source:'drive',email:final.email,version:b.id};
+   root.BarracaBusiness.verify(state);
+   check(state.archive&&state.cutover,'Cópia da Barraca sem histórico ou transição.');
+   const dates=state.archive.history.map(x=>x.date).concat(state.sales.map(x=>x.date));
+   const lastDate=dates.sort().at(-1)||null;
+   return {backup:{format:'barraca-pilot-v1',data:state},source:'drive',email:final.email,version:b.id,rows:dates.length,lastDate,cutover:state.cutover,newRows:state.sales.length};
   }finally{busy=false}
  }
  return {identify:()=>account(getToken(),null),load,loadBarraca};

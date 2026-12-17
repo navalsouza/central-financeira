@@ -96,4 +96,24 @@ const drive=globalThis.CentralDriveRead.create({getToken:()=>credential,getAccou
  return {ok:true,json:async()=>structuredClone(value)};
 }});
 const driveResult=await drive.loadBarraca();assert.equal(headReads,2);assert.equal(driveResult.email,'admin@example.invalid');assert.deepEqual(driveResult.backup,barraca);
+assert.equal(driveResult.rows,1);assert.equal(driveResult.lastDate,'2026-01-05');assert.equal(driveResult.cutover,'2026-03-01');assert.equal(driveResult.newRows,0);
+const newHash=await hash(day.state);
+const newMeta={...meta,appProperties:{...meta.appProperties,hash:newHash}};
+const fresh=globalThis.CentralDriveRead.create({getToken:()=>credential,getAccount:()=> 'drive-account',hash:async raw=>Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))).toString('hex'),fetcher:async(url,init)=>{
+ assert.equal(init.method,'GET');const u=new URL(url);let value;
+ if(u.pathname.endsWith('/about'))value={user:{permissionId:'drive-account',emailAddress:'admin@example.invalid'}};
+ else if(u.pathname.endsWith('/files'))value={files:[newMeta]};
+ else if(u.searchParams.get('alt')==='media')value={...newMeta.appProperties,state:day.state};
+ else value=newMeta;
+ return {ok:true,json:async()=>structuredClone(value)};
+}});
+const migrated=await fresh.loadBarraca();assert.equal(migrated.rows,2);assert.equal(migrated.lastDate,'2026-03-01');assert.equal(migrated.newRows,1);
+const receipt=P.create({getToken:()=>credential,getBarraca:()=>fresh.loadBarraca(),fetcher});
+const refreshed=await receipt.load();
+assert.equal(refreshed.barracaLastDate,'2026-03-01');assert.equal(refreshed.barracaNewRows,1);
+assert.equal(C.summary(refreshed.data,'2026-03').sale,100000);
+assert.match(P.describe(refreshed),/1 novos fechamentos desde 2026-03-01/);
+assert.match(P.describe(refreshed),/atualidade não comprovada/);
+console.log('Barraca Drive: cópia migrada reconhecida, último fechamento, cobertura e consolidação de novos registros aprovados.');
+
 console.log('Leitura D1: método GET exclusivo, contas compatíveis, hash, sessão encerrada, concorrência, Drive somente Barraca e fallback local aprovados.');

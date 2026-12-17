@@ -19,7 +19,7 @@ function create({getToken,getBarraca,fetcher=(...a)=>fetch(...a),importer=root.C
    check(getToken()===token,'Sessão alterada.');
    const result=await importer(b.backup,x.envelope,{mode:'production'});
    check(getToken()===token,'Sessão alterada.');
-   if(b.source==='sheet'){result.data.warnings.push(...b.warnings);}
+   if(b.source==='sheet'){result.data.warnings=result.data.warnings.filter(w=>!w.startsWith('Cópias locais podem'));result.data.warnings.push(...b.warnings,'Estoque e planilha são consultados separadamente; não há snapshot transacional comum. Confira a completude dos lançamentos.');}
    return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null,barracaRows:b.rows||null};
   }finally{busy=false}
  }

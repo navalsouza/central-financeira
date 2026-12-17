@@ -32,7 +32,13 @@ function renderReconciliation(r){
  const update=()=>{const s=R.scenario(report,[...selected]);text('reconcileScenario',r.resultKnown?'Cenário hipotético: '+money(r.operatingResult+s.adjustment)+' de resultado, se todo o limite selecionado fosse duplicado ('+money(s.adjustment)+'). Não altera o resultado registrado.':'Resultado sem base suficiente. Limite hipotético selecionado: '+money(s.adjustment)+'.')};
  for(const g of report.groups){
   const tr=document.createElement('tr'),td=document.createElement('td'),input=document.createElement('input');input.type='checkbox';input.setAttribute('aria-label','Simular '+g.date);input.onchange=()=>{if(input.checked)selected.add(g.date);else selected.delete(g.date);update()};td.append(input);tr.append(td);
-  for(const v of [g.date,money(g.expenses),money(g.purchases),g.reason==='sameTotal'?'Totais iguais':g.reason==='sameAmount'?'Valor individual igual':'Apenas mesma data',g.legacy?'Fechamento histórico':'Registros novos',money(g.maxOverlap)]){const cell=document.createElement('td');cell.textContent=v;tr.append(cell)}target.append(tr);
+  for(const v of [g.date,money(g.expenses),money(g.purchases),g.reason==='sameTotal'?'Totais iguais':g.reason==='sameAmount'?'Valor individual igual':'Apenas mesma data',g.legacy?'Fechamento histórico':'Registros novos',money(g.maxOverlap)]){const cell=document.createElement('td');cell.textContent=v;tr.append(cell)}
+  const cell=document.createElement('td'),details=document.createElement('details'),title=document.createElement('summary');title.textContent='Ver lançamentos ('+(g.expenseCount+g.purchaseCount)+')';details.append(title);
+  for(const [label,items] of [['Despesas da Barraca',g.expenseItems],['Compras do Estoque',g.purchaseItems]]){
+   const heading=document.createElement('strong');heading.textContent=label;details.append(heading);
+   const list=document.createElement('ul');for(const item of items){const li=document.createElement('li');li.textContent=[item.product||'',item.quantity==null?'':'Quantidade: '+String(item.quantity),money(item.cents),item.legacy?'Histórico':'Atual','Ref. '+item.id].filter(Boolean).join(' · ');list.append(li)}details.append(list);
+  }
+  cell.append(details);tr.append(cell);target.append(tr);
  }
  update();
 }

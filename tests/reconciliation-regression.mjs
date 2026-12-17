@@ -5,7 +5,7 @@ const e=(id,date,cents,extra={})=>({origin:'barraca',id,date,kind:'expense',cent
 const p=(id,date,cents,extra={})=>({origin:'estoque',id,date,kind:'stockPurchased',cents,...extra});
 const a=e('a','2026-11-01',5000,{legacy:true});
 const data={schema:'central-integrated-v1',events:[
- a,a,p('p1','2026-11-01',2000),p('p2','2026-11-01',3000),
+ a,a,p('p1','2026-11-01',2000,{product:'Açaí fictício',quantity:2}),p('p2','2026-11-01',3000),
  e('b','2026-11-02',4000),e('c','2026-11-02',2000),p('p3','2026-11-02',4000),
  e('d','2026-11-03',1500),p('p4','2026-11-03',1000),
  e('e','2026-11-04',3000),p('p5','2026-11-05',3000),
@@ -31,3 +31,9 @@ assert.equal(R.review(data,'2026-10').groups.length,0);
 assert.equal(R.review(data,'2026-12').possibleOverlapCeiling,100);
 assert.equal(JSON.stringify(data),original);
 console.log('Conciliação: agrupamento, valores iguais, divergentes, eventos repetidos, limites, isolamento mensal e simulação sem alteração aprovados.');
+
+assert.deepEqual(review.groups[0].expenseItems,[{id:'a',cents:5000,legacy:true}]);
+assert.deepEqual(review.groups[0].purchaseItems,[{id:'p1',cents:2000,legacy:false,product:'Açaí fictício',quantity:2},{id:'p2',cents:3000,legacy:false,product:'',quantity:null}]);
+for(const group of review.groups){assert.equal(group.expenseItems.reduce((n,e)=>n+e.cents,0),group.expenses);assert.equal(group.purchaseItems.reduce((n,e)=>n+e.cents,0),group.purchases)}
+assert.equal(JSON.stringify(data),original);
+console.log('Composição da conciliação: referências, produtos, quantidades, totais e exclusão de eventos repetidos aprovados.');

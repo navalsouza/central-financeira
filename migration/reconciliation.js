@@ -22,7 +22,8 @@ function review(data,month){
   const amounts=new Set(d.purchases.map(e=>e.cents));
   const exact=d.expenses.some(e=>amounts.has(e.cents));
   const totalMatch=expenses===purchases;
-  groups.push({date,expenses,purchases,expenseCount:d.expenses.length,purchaseCount:d.purchases.length,legacy:d.expenses.some(e=>e.legacy===true),reason:totalMatch?'sameTotal':exact?'sameAmount':'sameDay',maxOverlap:Math.min(expenses,purchases)});
+  const detail=e=>({id:e.id,cents:e.cents,legacy:e.legacy===true,...(e.kind==='stockPurchased'?{product:typeof e.product==='string'?e.product:'',quantity:Number.isFinite(e.quantity)?e.quantity:null}:{})});
+  groups.push({date,expenses,purchases,expenseCount:d.expenses.length,purchaseCount:d.purchases.length,legacy:d.expenses.some(e=>e.legacy===true),reason:totalMatch?'sameTotal':exact?'sameAmount':'sameDay',maxOverlap:Math.min(expenses,purchases),expenseItems:d.expenses.map(detail),purchaseItems:d.purchases.map(detail)});
  }
  const strong=groups.filter(g=>g.reason!=='sameDay');
  const overlap=groups.reduce((n,g)=>add(n,g.maxOverlap),0);

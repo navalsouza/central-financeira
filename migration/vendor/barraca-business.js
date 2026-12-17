@@ -28,7 +28,7 @@ function apply(state,c){
  switch(c.type){
  case 'archive':{
   check(!s.archive&&!s.sales.length&&!s.expenses.length&&!s.investments.length&&!s.labor.shifts.length&&!s.labor.payments.length,'Importe o histórico antes dos registros novos.');
-  const a=root.BarracaLegacy.importArchive(c.tables);check(!a.warnings.length,'Há divergências no histórico. Confira a origem.');
+  const a=root.BarracaLegacy.importArchive(c.tables);check(!a.warnings.length||(c.acceptHistoricalCommission===true&&a.warnings.every(w=>w.type==='saldo-comissao-divergente')),'Há divergências no histórico. Confira a origem.');
   s.archive=a;s.cutover=date(c.cutover);break;
  }
  case 'sale':s.sales.push({id:id(c.id),date:date(c.date),amount:cents(c.amount),note:note(c.note)});break;
@@ -38,6 +38,18 @@ function apply(state,c){
  default:throw Error('Ação desconhecida.');
  }
  return verify(s);
+}
+// Build the entire daily closing in memory; callers persist only the final verified state.
+function closeDay(state,c){
+ verify(state);check(state.archive&&state.cutover,'Importe o histórico antes do fechamento.');
+ const day=date(c.date);check(day>=state.cutover,'Data anterior à transição.');
+ check(!state.sales.some(x=>x.date===day),'Já existe fechamento de vendas nesta data.');
+ check(Array.isArray(c.shifts)&&c.shifts.length<=100&&Array.isArray(c.expenses)&&c.expenses.length<=100,'Fechamento inválido.');
+ check(new Set(c.shifts.map(x=>x.employeeId)).size===c.shifts.length,'Funcionário repetido.');
+ let next=apply(state,{type:'sale',id:c.id,date:day,amount:c.amount,note:c.note});
+ for(const x of c.shifts)next=apply(next,{type:'labor',command:{type:'shift',id:x.id,employeeId:x.employeeId,date:day,extra:x.extra??0,discount:x.discount??0}});
+ for(const x of c.expenses){check(cents(x.amount)>0,'Despesa deve ser positiva.');next=apply(next,{type:'expense',id:x.id,date:day,amount:x.amount,category:x.category,description:x.description});}
+ return {state:next,report:report(next,day,day)};
 }
 function report(s,from,to){
  verify(s);date(from);date(to);check(from<=to,'Período inválido.');
@@ -57,5 +69,5 @@ function report(s,from,to){
  newNetCash:sales-expenses-labor.cashPaid+investments.contribution-investments.withdrawal-investments.asset,
  historicalCashAvailable:history.length===0,investments,labor,legacy:old};
 }
-root.BarracaBusiness={empty,verify,apply,report};
+root.BarracaBusiness={empty,verify,apply,report,closeDay};
 })(globalThis);

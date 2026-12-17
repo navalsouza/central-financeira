@@ -1,14 +1,14 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),C=CentralIntegrated,A=CentralAnalysis,money=n=>n==null?'Não comprovado':(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),pct=n=>n==null?'Sem base':n.toLocaleString('pt-BR',{maximumFractionDigits:2,minimumFractionDigits:1})+'%',text=(id,s)=>$(id).textContent=s;
-let data=null,source='',busy=false,revision=0,auth=null,reader=null,auto=false,cloudBusy=false,epoch=0;let sheetAuth=null,sheetReader=null,sheetBusy=false;let stockToken=null,productionReader=null,productionAuto=false,productionBusy=false,productionEpoch=0;const M=CentralManagement;let management=M.empty(),managementDirty=false,vault=null,vaultBusy=false;
+let smartPending={};let data=null,source='',busy=false,revision=0,auth=null,reader=null,auto=false,cloudBusy=false,epoch=0;let sheetAuth=null,sheetReader=null,sheetBusy=false;let stockToken=null,productionReader=null,productionAuto=false,productionBusy=false,productionEpoch=0;const M=CentralManagement;let management=M.empty(),managementDirty=false,vault=null,vaultBusy=false;
 function row(id,cells){const tr=document.createElement('tr');for(const v of cells){const td=document.createElement('td');td.textContent=String(v??'—');tr.append(td)}$(id).append(tr)}
 function cards(id,items){const el=$(id);el.replaceChildren();for(const [label,value] of items){const div=document.createElement('div');div.className='kpi';div.textContent=label;const b=document.createElement('strong');b.textContent=String(value);div.append(b);el.append(div)}}
 const displayMetric=(r,k)=>k==='sale'&&!r.salesRecorded||k==='stockConsumed'&&!r.consumptionRecorded||k==='operatingResult'&&!r.resultKnown||['laborAccrued','expense'].includes(k)&&!r.salesRecorded?null:r[k];
 function panel(id){$(id).open=true}
-function clear({keepFiles=false,keepProductionAuth=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;if(!keepProductionAuth){stockToken=null;sheetAuth?.disconnect();}refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value=''}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
+function clear({keepFiles=false,keepProductionAuth=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;if(!keepProductionAuth){stockToken=null;sheetAuth?.disconnect();}refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;$('smartPrint').disabled=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value='';smartPending={};text('smartStatus','')}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
 function deepSafe(x){let count=0;function scan(v,d){if(++count>500000||d>40)throw Error('Arquivo excede limite de estrutura.');if(v&&typeof v==='object')for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Chave inválida no arquivo.');scan(v[k],d+1)}else if(typeof v==='number'&&!Number.isFinite(v))throw Error('Número inválido.')}scan(x,0);return x}
 async function parse(id){const f=$(id).files[0];if(!f)throw Error('Selecione os dois backups.');if(f.size>6*1024*1024)throw Error('Arquivo excede 6 MiB.');return deepSafe(JSON.parse(await f.text()))}
-function display(d,label){const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=m;$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
+function display(d,label){const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=m;$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();refreshProduction();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
 function bars(rows){const out=$('bars');out.replaceChildren();const max=Math.max(1,...rows.flatMap(r=>[Math.abs(r.sale),Math.abs(r.operatingResult)]));for(const r of rows){const line=document.createElement('div');line.className='barRow';const name=document.createElement('span');name.textContent=r.month;const track=document.createElement('div');track.className='track';for(const [label,v,cl] of [['Faturamento',displayMetric(r,'sale'),''],['Resultado',displayMetric(r,'operatingResult'),' result'+(r.operatingResult<0?' negative':'')]]){if(v===null){const missing=document.createElement('small');missing.textContent=label+': não apurado';track.append(missing);continue}const bar=document.createElement('div');bar.className='bar'+cl;bar.title=label+': '+money(v);bar.setAttribute('aria-label',bar.title);const fill=document.createElement('span');fill.style.width=(Math.abs(v)/max*100)+'%';bar.append(fill);track.append(bar)}line.append(name,track);out.append(line)}}
 function render(){if(!data)return;const a=A.analyze(data,$('month').value),r=a.current,p=a.previous;
 text('sourceLabel',source+' • competência '+r.month);
@@ -59,7 +59,58 @@ $('goalSave').onclick=()=>guard(()=>{if(source==='Demonstração fictícia')thro
 $('closeMonth').onclick=()=>guard(()=>{if(source==='Demonstração fictícia')throw Error('Demonstração não pode fechar mês.');if(!confirm('Você conferiu a completude, os valores e as possíveis despesas duplicadas das duas fontes para esta competência? A versão do fechamento será preservada.'))return;management=M.close(management,data,$('month').value,{id:crypto.randomUUID(),at:new Date().toISOString(),source,note:$('managementNote').value,confirmed:true});managementDirty=true;render();text('status','Fechamento registrado na sessão. Exporte os registros gerenciais.')});
 $('simulatePrice').onclick=()=>guard(()=>{const r=C.summary(data,$('month').value),x=M.price(r,Number($('priceChange').value),Number($('volumeChange').value));cards('priceKpis',[['Faturamento simulado',money(x.revenue)],['CMV simulado',money(x.cmv)],['Resultado simulado',money(x.result)],['Margem simulada',pct(x.margin)],['Variação do resultado',money(x.delta)]])});
 $('managementExport').onclick=()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(management,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='central-registros-gerenciais.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);managementDirty=false;text('status','Exportação solicitada. Confira o arquivo salvo.')}catch(e){text('status',e.message)}};
-$('managementImport').onchange=async()=>{const n=revision;try{if(!data||busy||cloudBusy||vaultBusy||source==='Demonstração fictícia')throw Error('Carregue fontes reais.');const next=await parse('managementImport');M.replay(next);if(n!==revision)return;if(management.events.length&&!confirm('Substituir registros gerenciais da sessão? Exporte a versão atual antes.'))return;management=next;managementDirty=false;render();text('status','Registros gerenciais importados.')}catch(e){text('status',e.message)}finally{$('managementImport').value=''}};
+function importManagement(next){
+ if(!data||busy||cloudBusy||productionBusy||vaultBusy||source==='Demonstração fictícia')throw Error('Carregue fontes reais antes de adicionar registros gerenciais.');
+ M.replay(next);
+ if(management.events.length&&!confirm('Substituir registros gerenciais da sessão? Exporte a versão atual antes.'))return false;
+ management=next;managementDirty=false;render();text('status','Registros gerenciais importados.');return true;
+}
+$('managementImport').onchange=async()=>{const n=revision;try{const next=await parse('managementImport');if(n===revision)importManagement(next)}catch(e){text('status',e.message)}finally{$('managementImport').value=''}};
+function identifySmart(x){
+ if(x?.format==='barraca-pilot-v1'&&x.data)return 'barraca';
+ if(x?.format==='estoque-producao-envelope-v1'&&x.backup?.format==='estoque-producao-estoque-v1')return 'production';
+ if(x?.format==='estoque-admin-pilot-v1'&&x.state)return 'legacy';
+ if(x?.schema==='central-management-v1'&&Array.isArray(x.events))return 'management';
+ throw Error('Arquivo não reconhecido. Use backup da Barraca, estoque ou registros gerenciais em JSON. Recuperação completa e fotos não são importadas aqui.');
+}
+async function smartImport(files){
+ if(busy||cloudBusy||productionBusy||sheetBusy||vaultBusy)return;
+ if(!files.length)return;
+ if(files.length>2){text('smartStatus','Selecione até dois backups por vez.');return}
+ busy=true;refreshProduction();const n=++revision;const batch={};
+ try{
+  for(const f of files){
+   if(f.size>6*1024*1024)throw Error('Arquivo excede 6 MiB.');
+   const x=deepSafe(JSON.parse(await f.text())),type=identifySmart(x);
+   if(batch[type]||(['production','legacy'].includes(type)&&(batch.production||batch.legacy)))throw Error('Dois arquivos da mesma origem. Selecione apenas um backup de cada aplicativo.');
+   batch[type]=x;
+  }
+  if(n!==revision)return;
+  if(batch.management){
+   if(Object.keys(batch).length!==1)throw Error('Adicione registros gerenciais separadamente dos backups operacionais.');
+   busy=false;
+   if(importManagement(batch.management))text('smartStatus','Registros gerenciais importados.');else text('smartStatus','Importação cancelada.');
+   return;
+  }
+  const pending={...smartPending,...batch};
+  if(batch.production)delete pending.legacy;if(batch.legacy)delete pending.production;
+  smartPending=pending;
+  const stock=pending.production||pending.legacy;
+  if(!pending.barraca||!stock){text('smartStatus',pending.barraca?'Backup da Barraca reconhecido. Adicione o backup de estoque pelo mesmo botão +.':'Backup de estoque reconhecido. Adicione o backup da Barraca pelo mesmo botão +.');return}
+  const result=await CentralStockImport.read(pending.barraca,stock,{mode:pending.production?'production':'legacy'});
+  if(n!==revision)return;
+  auto=false;productionAuto=false;epoch++;productionEpoch++;
+  display(result.data,'Backups locais · '+result.source);
+  smartPending={};refreshCloud();text('smartStatus','Arquivos reconhecidos e consolidados. Resultados disponíveis abaixo.');
+ }catch(e){if(n===revision){text('smartStatus','Não foi possível adicionar: '+e.message);smartPending={}}}
+ finally{busy=false;refreshProduction()}
+}
+$('smartAdd').onclick=()=>{$('smartMenu').open=false;$('smartFile').click()};
+$('smartFile').onchange=async()=>{const files=Array.from($('smartFile').files||[]);$('smartFile').value='';await smartImport(files)};
+$('smartSettings').onclick=()=>{$('smartMenu').open=false;$('sourceSettings').open=true;$('sourceSettings').scrollIntoView?.({block:'start'})};
+$('smartExport').onclick=()=>{$('smartMenu').open=false;$('managementExport').click()};
+$('smartPrint').onclick=()=>{$('smartMenu').open=false;if(data)$('printReport').click();else text('smartStatus','Conecte as fontes para imprimir o relatório.')};
+
 $('printReport').onclick=()=>guard(()=>{window.print()});
 
 function vaultRefresh(message){if(!vault)return;const open=vault.unlocked();$('vaultOpen').disabled=vaultBusy||open;$('vaultOpen').textContent=vault.exists()?'Abrir cofre':'Criar cofre';$('vaultSave').disabled=vaultBusy||!open;$('vaultLock').disabled=vaultBusy||!open;$('vaultPassword').disabled=vaultBusy||open;if(message)text('vaultStatus',message)}
@@ -79,8 +130,8 @@ function refreshProduction(message){
  $('sheetStatus').textContent=sheetConnected?'Planilha atual autorizada para leitura.':sheetBusy?'Aguardando autorização Google.':'Aguardando autorização de leitura da planilha atual.';
  $('productionReload').disabled=!available;$('productionAuto').disabled=!available;$('productionDisconnect').disabled=!stockToken&&!productionBusy;
  $('productionAuto').textContent=productionAuto?'Pausar atualização automática':'Ativar atualização automática';
- if(message)text('productionStatus',message);
- $('productionLogin').hidden=!!stockToken;
+ if(message)text('productionStatus',message);$('smartExport').disabled=busy||productionBusy||cloudBusy||vaultBusy;$('smartPrint').disabled=!data||busy||productionBusy||cloudBusy;
+ $('productionLogin').hidden=!!stockToken;$('stockStep').hidden=!!stockToken;$('sheetStep').hidden=sheetConnected||!needsSheet;$('dailyConnections').hidden=!!stockToken&&(!needsSheet||sheetConnected);
  $('stockConnection').textContent=stockToken?(source.startsWith('D1 ao vivo')?'Estoque: conectado':'Estoque: identidade recebida'):'Estoque: entrar com Google';
  $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';
 }

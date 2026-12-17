@@ -13,13 +13,14 @@ function create({getToken,getBarraca,fetcher=(...a)=>fetch(...a),importer=root.C
    check(r.ok,r.status===401?'Sessão do estoque expirada. Entre novamente.':r.status===403?'Conta sem acesso administrativo ao estoque.':'Fonte de produção indisponível (HTTP '+r.status+').');
    const x=await r.json();check(x?.format==='estoque-central-read-v1'&&normalizeEmail(x.email).includes('@')&&typeof x.checkedAt==='string'&&Number.isFinite(Date.parse(x.checkedAt)),'Resposta de produção inválida.');
    check(getToken()===token,'Sessão alterada.');
-   const b=await getBarraca();
-   check(b?.backup&&['drive','local'].includes(b.source),'Fonte da Barraca inválida.');
-   if(b.source==='drive')check(normalizeEmail(b.email)===normalizeEmail(x.email),'As contas Google das fontes são diferentes.');
+   const b=await getBarraca(x.email);
+   check(b?.backup&&['drive','local','sheet'].includes(b.source),'Fonte da Barraca inválida.');
+   if(b.source==='drive'||b.source==='sheet')check(normalizeEmail(b.email)===normalizeEmail(x.email),'As contas Google das fontes são diferentes.');
    check(getToken()===token,'Sessão alterada.');
    const result=await importer(b.backup,x.envelope,{mode:'production'});
    check(getToken()===token,'Sessão alterada.');
-   return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null};
+   if(b.source==='sheet'){result.data.warnings.push(...b.warnings);}
+   return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null,barracaRows:b.rows||null};
   }finally{busy=false}
  }
  return {load};

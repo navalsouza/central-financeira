@@ -48,7 +48,7 @@ await auth.connect({identify:async()=>({id:subject,email:account})});assert.ok(g
 console.log('Planilha: escopo separado, GET fixo, conta verificada, fechamentos, divergências, falhas e sessão aprovados.');
 
 const receipt=P.describe(combined);
-assert.match(receipt,/Estoque D1: revisão 0/);assert.match(receipt,/1 lançamentos · último registro 2026-11-05/);
+assert.match(receipt,/Estoque D1: revisão 0/);assert.match(receipt,/1 lançamentos · último registro 05\/11\/2026/);
 assert.match(receipt,/não comprovam fechamento completo/);assert.match(P.describe({...combined,barracaSource:'local'}),/arquivo local · atualidade não comprovada/);
 assert.match(P.describe({...combined,barracaSource:'drive',barracaVersion:'backup12345678'}),/versão 12345678 · atualidade não comprovada/);
 assert.throws(()=>P.describe({...combined,checkedAt:'invalid'}),/inválido/);

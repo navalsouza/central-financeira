@@ -2,13 +2,14 @@
 const endpoint='https://controle-estoque-api-producao.cb-souza03.workers.dev/api/central/stock';
 const check=(v,m)=>{if(!v)throw Error(m)};
 const normalizeEmail=x=>typeof x==='string'?x.trim().toLowerCase():'';
+const displayDate=value=>typeof value==='string'?value.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3/$2/$1'):value;
 function describe(result){
  const date=new Date(result.checkedAt);
  check(Number.isFinite(date.getTime())&&Number.isSafeInteger(result.revision)&&result.revision>=0,'Comprovante de consulta inválido.');
  const stock='Estoque D1: revisão '+result.revision+' · consultado em '+date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
  let barraca;
- if(result.barracaSource==='sheet')barraca='Barraca: planilha atual · '+result.barracaRows+' lançamentos · último registro '+result.barracaVersion;
- else if(result.barracaSource==='drive')barraca='Barraca: cópia do Drive · versão '+String(result.barracaVersion||'').slice(-8)+(result.barracaLastDate&&result.barracaCutover&&Number.isSafeInteger(result.barracaRows)&&Number.isSafeInteger(result.barracaNewRows)?' · último fechamento '+result.barracaLastDate+' · '+result.barracaRows+' dias registrados · '+result.barracaNewRows+' novos fechamentos desde '+result.barracaCutover:'')+' · atualidade não comprovada';
+ if(result.barracaSource==='sheet')barraca='Barraca: planilha atual · '+result.barracaRows+' lançamentos · último registro '+displayDate(result.barracaVersion);
+ else if(result.barracaSource==='drive')barraca='Barraca: cópia do Drive · versão '+String(result.barracaVersion||'').slice(-8)+(result.barracaLastDate&&result.barracaCutover&&Number.isSafeInteger(result.barracaRows)&&Number.isSafeInteger(result.barracaNewRows)?' · último fechamento '+displayDate(result.barracaLastDate)+' · '+result.barracaRows+' dias registrados · '+result.barracaNewRows+' novos fechamentos desde '+displayDate(result.barracaCutover):'')+' · atualidade não comprovada';
  else barraca='Barraca: arquivo local · atualidade não comprovada';
  return stock+' | '+barraca+'. Leituras independentes; não comprovam fechamento completo.';
 }

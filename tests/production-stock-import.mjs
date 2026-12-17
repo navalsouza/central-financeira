@@ -112,7 +112,7 @@ const receipt=P.create({getToken:()=>credential,getBarraca:()=>fresh.loadBarraca
 const refreshed=await receipt.load();
 assert.equal(refreshed.barracaLastDate,'2026-03-01');assert.equal(refreshed.barracaNewRows,1);
 assert.equal(C.summary(refreshed.data,'2026-03').sale,100000);
-assert.match(P.describe(refreshed),/1 novos fechamentos desde 2026-03-01/);
+assert.match(P.describe(refreshed),/1 novos fechamentos desde 01\/03\/2026/);
 assert.match(P.describe(refreshed),/atualidade não comprovada/);
 console.log('Barraca Drive: cópia migrada reconhecida, último fechamento, cobertura e consolidação de novos registros aprovados.');
 

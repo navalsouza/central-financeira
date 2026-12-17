@@ -56,6 +56,19 @@ await assert.rejects(()=>I.read(barraca,fake),/homologação/);
  const invalidEnvelope=await envelope({format:'estoque-producao-estoque-v1',revision:3,state:invalidAliases});
  await assert.rejects(()=>I.read(barraca,invalidEnvelope),/Associações fiscais inválidas/);
  console.log('Estoque V16.22: referências fiscais, associações, compras, saldo, preservação de resultados históricos e rejeição de duplicidade aprovados.');
+// A Barraca fecha o dia no novo motor, mantendo o histórico anterior.
+let business=B.apply(barraca.data,{type:'labor',command:{type:'employee',id:'staff1',name:'Pessoa fictícia'}});
+business=B.apply(business,{type:'labor',command:{type:'rate',id:'rate1',employeeId:'staff1',from:'2026-03-01',rate:5000}});
+const day=B.closeDay(business,{id:'day1',date:'2026-03-01',amount:100000,shifts:[{id:'shift1',employeeId:'staff1'}],expenses:[{id:'exp1',amount:3000,category:'Outros',description:'Fictícia'}]});
+const joined=await I.read({format:'barraca-pilot-v1',data:day.state},latest);
+const month=C.summary(joined.data,'2026-03');
+assert.equal(month.sale,100000);assert.equal(month.laborAccrued,5000);assert.equal(month.expense,3000);assert.equal(month.stockPurchased,3600);
+assert.equal(month.laborPaid,0);assert.equal(month.resultKnown,false,'Sem consumo registrado não se apresenta lucro consolidado');
+assert.deepEqual(C.summary(joined.data,'2026-01'),summary);
+assert.equal(joined.data.events.filter(e=>e.id==='day1-sale').length,1);
+assert.equal(joined.data.events.filter(e=>e.id==='shift1-labor').length,1);
+assert.equal(joined.data.events.filter(e=>e.id==='exp1-expense').length,1);
+console.log('Barraca SIA 3: fechamento importado sem duplicar histórico, compras e custo de funcionários separados, sem inferir pagamentos ou CMV.');
 console.log('Importação D1: integridade, ambiente, rejeição de recuperação completa, CMV separado de compra, preservação e piloto explícito aprovados.');
 
 const P=globalThis.CentralProductionRead;

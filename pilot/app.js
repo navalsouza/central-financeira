@@ -118,6 +118,22 @@ $('smartAdd').onclick=()=>{$('smartMenu').open=false;$('smartFile').click()};
 $('smartFile').onchange=async()=>{const files=Array.from($('smartFile').files||[]);$('smartFile').value='';await smartImport(files)};
 $('smartSettings').onclick=()=>{$('smartMenu').open=false;$('sourceSettings').open=true;$('sourceSettings').scrollIntoView?.({block:'start'})};
 $('smartExport').onclick=()=>{$('smartMenu').open=false;$('managementExport').click()};
+function personalSummary(d,month,at){
+ const r=C.summary(d,month);
+ const out={format:'central-personal-summary-v1',month,exportedAt:at,sales:r.salesRecorded?r.sale:null,labor:r.salesRecorded?r.laborAccrued:null,expenses:r.salesRecorded?r.expense:null,cmv:r.consumptionRecorded?r.stockConsumed:null,purchases:r.stockPurchased,operatingResult:r.resultKnown?r.operatingResult:null};
+ if(!Object.values(out).slice(3).every(v=>v===null||Number.isSafeInteger(v)))throw Error('Valores do resumo inválidos.');
+ return out;
+}
+$('smartPersonal').onclick=()=>{
+ $('smartMenu').open=false;
+ try{
+  if(!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)throw Error('Consulte primeiro as fontes reais D1 e Barraca.');
+  const summary=personalSummary(data,$('month').value,new Date().toISOString());
+  const url=URL.createObjectURL(new Blob([JSON.stringify(summary,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='central-personal-'+summary.month+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  text('smartStatus','Resumo empresarial exportado. Importe pelo botão + do Personal Financeiro. Não representa renda pessoal recebida.');
+ }catch(e){text('smartStatus',e.message)}
+};
 $('smartPrint').onclick=()=>{$('smartMenu').open=false;if(data)$('printReport').click();else text('smartStatus','Conecte as fontes para imprimir o relatório.')};
 
 $('printReport').onclick=()=>guard(()=>{window.print()});

@@ -8,7 +8,7 @@ function describe(result){
  const stock='Estoque D1: revisão '+result.revision+' · consultado em '+date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
  let barraca;
  if(result.barracaSource==='sheet')barraca='Barraca: planilha atual · '+result.barracaRows+' lançamentos · último registro '+result.barracaVersion;
- else if(result.barracaSource==='drive')barraca='Barraca: backup do Drive · versão '+String(result.barracaVersion||'').slice(-8)+' · atualidade não comprovada';
+ else if(result.barracaSource==='drive')barraca='Barraca: cópia do Drive · versão '+String(result.barracaVersion||'').slice(-8)+(result.barracaLastDate?' · último fechamento '+result.barracaLastDate+' · '+result.barracaRows+' dias registrados · '+result.barracaNewRows+' novos fechamentos desde '+result.barracaCutover:'')+' · atualidade não comprovada';
  else barraca='Barraca: arquivo local · atualidade não comprovada';
  return stock+' | '+barraca+'. Leituras independentes; não comprovam fechamento completo.';
 }
@@ -30,7 +30,7 @@ function create({getToken,getBarraca,fetcher=(...a)=>fetch(...a),importer=root.C
    const result=await importer(b.backup,x.envelope,{mode:'production'});
    check(getToken()===token,'Sessão alterada.');
    if(b.source==='sheet'){result.data.warnings=result.data.warnings.filter(w=>!w.startsWith('Cópias locais podem'));result.data.warnings.push(...b.warnings,'Estoque e planilha são consultados separadamente; não há snapshot transacional comum. Confira a completude dos lançamentos.');}
-   return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null,barracaRows:b.rows||null};
+   return {...result,checkedAt:x.checkedAt,barracaSource:b.source,barracaVersion:b.version||null,barracaRows:b.rows??null,barracaLastDate:b.lastDate??null,barracaCutover:b.cutover??null,barracaNewRows:b.newRows??null};
   }finally{busy=false}
  }
  return {load};

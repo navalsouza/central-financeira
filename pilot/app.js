@@ -44,7 +44,7 @@ function renderCoverage(a,r){
 }
 
 function demo(){const h=['Data','Vendas (R$)','Comissão Jhuly (R$)','Extra Jhuly (R$)','Adiant. Jhuly (R$)','Saldo Jhuly (R$)','Selma trabalhou?','Diária Selma (R$)','Total Funcionários (R$)','Despesas (R$)','Resultado líquido (R$)','Observação'];const b={'Lançamentos':[h,['2026-01-05',1000,100,0,0,100,'Sim',80,180,50,770,'Exemplo'],['2026-02-05',1200,120,0,0,120,'Sim',80,200,60,940,'Exemplo']],'Funcionários':[[],[],['Nome','Regime','Valor diária (R$)','Ativo','Observação']],'_Jornadas':[[],[],['Data','Funcionário','Valor do dia (R$)','Origem','Observação','ID']],'Despesas':[[]],'Investimentos':[[]]};const e={Produtos:[['ID','Produto','Unidade','EstoqueMinimo','Ativo','CriadoEm','AtualizadoEm','EstoqueIdeal','Categoria','CodigoBarras'],['p1','Produto fictício','un',1,true,46000,46000,10,'Exemplo','']],Lotes:[['ID','ProdutoID','QuantidadeInicial','QuantidadeAtual','PrecoUnitario','CriadoEm','Usuario'],['l1','p1',10,5,10,46000,'Teste']],Movimentacoes:[['ID','DataHora','Tipo','ProdutoID','Produto','Unidade','Quantidade','PrecoUnitario','ValorTotal','Usuario','Detalhe'],['m1',46030,'SAIDA','p1','Produto fictício','un',5,10,50,'Teste','[FINALIDADE:CONSUMO_BARRACA]']],Reembolsos:[['ID','GrupoID','DataHora','Usuario','ProdutoID','Produto','Unidade','Quantidade','CustoUnitario','ValorTotal','Status','PagoEm','Observacao','MovimentoID']]};return C.collect(BarracaBusiness.apply(BarracaBusiness.empty(),{type:'archive',tables:b,cutover:'2026-03-01'}),EstoqueFIFO.empty(EstoqueLegacy.importArchive(e),'2026-03-01'))}
-$('load').onclick=async()=>{if(busy||cloudBusy||productionBusy)return;stopProduction(true);auto=false;epoch++;refreshCloud();busy=true;const n=++revision;$('load').disabled=true;try{const mode=$('stockSourceMode').value;const [b,e]=await Promise.all([parse('bFile'),parse('eFile')]);if(n!==revision)return;const result=await CentralStockImport.read(b,e,{mode});if(n===revision)display(result.data,'Backups locais · '+result.source)}catch(e){if(n===revision){clear();text('status','Importação bloqueada: '+e.message)}}finally{busy=false;$('load').disabled=false}};
+$('load').onclick=async()=>{if(busy||cloudBusy||productionBusy||sheetBusy)return;stopProduction(true);auto=false;epoch++;refreshCloud();busy=true;const n=++revision;$('load').disabled=true;try{const mode=$('stockSourceMode').value;const [b,e]=await Promise.all([parse('bFile'),parse('eFile')]);if(n!==revision)return;const result=await CentralStockImport.read(b,e,{mode});if(n===revision)display(result.data,'Backups locais · '+result.source)}catch(e){if(n===revision){clear();text('status','Importação bloqueada: '+e.message)}}finally{busy=false;$('load').disabled=false}};
 $('demo').onclick=()=>{if(cloudBusy)return;clear();try{display(demo(),'Demonstração fictícia')}catch(e){text('status',e.message)}};$('clear').onclick=()=>{if(vaultBusy)return;if(managementDirty&&!confirm('Há registros gerenciais não exportados. Limpar mesmo assim?'))return;if(vault?.unlocked())vault.lock();management=M.empty();managementDirty=false;clear();vaultRefresh('Registros da sessão removidos; cofre preservado.')};$('month').onchange=render;$('rankBy').onchange=render;
 
 
@@ -88,7 +88,7 @@ function stopProduction(keepFiles=false){
 function initProductionIdentity(){
  if(!productionReader||!window.google?.accounts?.id)return;
  google.accounts.id.initialize({client_id:CentralConfig.clientId,auto_select:false,callback:r=>{
-  if(!r?.credential||productionBusy||busy||cloudBusy)return;
+  if(!r?.credential||productionBusy||busy||cloudBusy||sheetBusy)return;
   if(!confirm('Autorizar consulta somente leitura ao estoque de produção nesta sessão?'))return;
   auto=false;productionEpoch++;stockToken=r.credential;productionAuto=false;
   if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}
@@ -97,7 +97,7 @@ function initProductionIdentity(){
  google.accounts.id.renderButton($('productionLogin'),{theme:'outline',size:'large',text:'signin_with'});
 }
 async function refreshProductionData(){
- if(!productionReader||!stockToken||productionBusy||busy||cloudBusy||navigator.onLine===false)return;
+ if(!productionReader||!stockToken||productionBusy||busy||cloudBusy||sheetBusy||navigator.onLine===false||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;
  auto=false;productionBusy=true;const n=++productionEpoch;refreshProduction('Consultando estoque e Barraca...');
  try{
   const result=await productionReader.load();if(n!==productionEpoch)return;
@@ -107,7 +107,7 @@ async function refreshProductionData(){
  finally{productionBusy=false;refreshProduction()}
 }
 $('productionReload').onclick=refreshProductionData;
-$('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy)return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};
+$('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy||sheetBusy||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};
 $('productionDisconnect').onclick=()=>{stopProduction();window.google?.accounts?.id?.disableAutoSelect()};
 function productionSourceChanged(){productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo')){const credential=stockToken;clear({keepFiles:true});stockToken=credential}refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
 $('productionBarraca').onchange=productionSourceChanged;
@@ -121,7 +121,7 @@ function refreshCloud(message){
  if(message)text('cloudStatus',message);refreshProduction();
 }
 async function refreshSources(){
- if(!reader||!auth?.getAccount()||cloudBusy||busy||productionBusy)return;
+ if(!reader||!auth?.getAccount()||cloudBusy||busy||productionBusy||sheetBusy)return;
  if($('stockSourceMode').value!=='legacy'){auto=false;refreshCloud('A leitura Drive disponível é do piloto antigo. Selecione explicitamente Piloto antigo para consultar; a produção D1 utiliza backup local.');return}
  stopProduction();cloudBusy=true;const current=++epoch;refreshCloud('Conferindo as duas fontes...');
  try{const r=await reader.load();if(current!==epoch)return;display(r.data,'Google Drive — piloto antigo (leitura conferida)');refreshCloud('Atualizado em '+new Date().toLocaleString('pt-BR')+'. Barraca '+r.versions.barraca.slice(-8)+' • Estoque '+r.versions.estoque.slice(-8)+'.')}
@@ -139,7 +139,7 @@ function initCloud(){
   sheetBusy=true;refreshProduction();try{await sheetAuth.connect({identify:sheetReader.identify,approve:async a=>confirm('Consultar a planilha da Barraca com '+a.email+'?')});refreshProduction('Planilha autorizada. Entre no estoque e clique em Consultar produção.')}catch(e){refreshProduction(e.message)}finally{sheetBusy=false;refreshProduction()}
  };
  $('sheetDisconnect').onclick=()=>{sheetAuth.disconnect();productionAuto=false;productionEpoch++;if(source==='D1 ao vivo · Barraca planilha atual')stopProduction(true);refreshProduction('Autorização da planilha encerrada.')};
- $('connect').onclick=async()=>{if(cloudBusy||busy||productionBusy)return;cloudBusy=true;refreshCloud();try{await auth.connect({identify:reader.identify,approve:async a=>confirm('Consultar os backups operacionais da conta '+a.email+'?')});refreshCloud('Conta conectada. Atualize as fontes para conferir os backups.')}catch(e){refreshCloud(e.message)}finally{cloudBusy=false;refreshCloud()}};
+ $('connect').onclick=async()=>{if(cloudBusy||busy||productionBusy||sheetBusy)return;cloudBusy=true;refreshCloud();try{await auth.connect({identify:reader.identify,approve:async a=>confirm('Consultar os backups operacionais da conta '+a.email+'?')});refreshCloud('Conta conectada. Atualize as fontes para conferir os backups.')}catch(e){refreshCloud(e.message)}finally{cloudBusy=false;refreshCloud()}};
  $('reloadCloud').onclick=refreshSources;
  $('auto').onclick=async()=>{if(!auth.getAccount())return;auto=!auto;refreshCloud(auto?'Atualização automática ativa nesta aba.':'Atualização automática desativada.');if(auto)await refreshSources()};
  $('disconnect').onclick=()=>{auto=false;auth.disconnect();clear();refreshCloud('Conta desconectada; dados removidos da sessão.')};

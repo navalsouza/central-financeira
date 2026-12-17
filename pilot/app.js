@@ -81,8 +81,8 @@ function refreshProduction(message){
  $('productionAuto').textContent=productionAuto?'Pausar atualização automática':'Ativar atualização automática';
  if(message)text('productionStatus',message);
  $('productionLogin').hidden=!!stockToken;
- $('stockConnection').textContent=stockToken?'Estoque: identidade recebida':'Estoque: entrar com Google';
- $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?'Fontes prontas. A consulta inicial é automática; você também pode atualizar manualmente.':'Confira o estado da conexão.';
+ $('stockConnection').textContent=stockToken?(source.startsWith('D1 ao vivo')?'Estoque: conectado':'Estoque: identidade recebida'):'Estoque: entrar com Google';
+ $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';
 }
 function stopProduction(keepFiles=false){
  productionEpoch++;productionAuto=false;stockToken=null;sheetAuth?.disconnect();
@@ -148,7 +148,7 @@ function initCloud(){
  $('auto').onclick=async()=>{if(!auth.getAccount())return;auto=!auto;refreshCloud(auto?'Atualização automática ativa nesta aba.':'Atualização automática desativada.');if(auto)await refreshSources()};
  $('disconnect').onclick=()=>{auto=false;auth.disconnect();clear();refreshCloud('Conta desconectada; dados removidos da sessão.')};
  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>{refreshCloud('Conecte a conta Google administrativa.');initProductionIdentity()};script.onerror=()=>refreshCloud('Autorização Google não carregada.');document.head.append(script);
- setInterval(()=>{if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){stopProduction(true);refreshProduction('Autorização da planilha expirada. Reconecte.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
+ setInterval(()=>{if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Autorização da planilha expirada. Autorize novamente a planilha.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
  window.addEventListener('offline',()=>{auto=false;productionAuto=false;productionEpoch++;epoch++;refreshCloud('Sem internet. Última leitura não representa necessariamente o estado atual.')});window.addEventListener('online',()=>refreshCloud('Conexão de rede restabelecida; atualize as fontes.'));
  }catch(e){auth=null;reader=null;refreshCloud(e.message)}
 }

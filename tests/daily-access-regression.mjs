@@ -61,3 +61,17 @@ for(const id of ['monthPrev','monthNext','monthLatest','productionAuto'])assert.
  assert.equal(storage.size,1,'somente preferência de mês persistida');
 }
 console.log('SIA: competência lembrada, navegação por meses existentes e ausência de dados financeiros no armazenamento de preferências.');
+
+assert.ok(html.indexOf('id="productionBarraca"')<html.indexOf('id="productionReload"'));
+assert.match(html,/<summary>Consultar somente backups do piloto antigo<\/summary>/);
+assert.match(html,/id="reloadCloud"[^>]*>Consultar piloto antigo/);
+assert.equal([...html.matchAll(/id="productionBarraca"/g)].length,1);
+assert.match(code,/o.value=m;o.textContent=displayMonth\(m\)/);
+assert.match(code,/row\('dailyRows',\[displayDate\(d.date\)/);
+assert.match(code,/row\('closureRows',\[displayMonth\(c.month\),displayTimestamp\(c.at\)/);
+const dates=code.slice(code.indexOf('function displayDate('),code.indexOf('function row('));
+const dateContext={};vm.runInNewContext(dates,dateContext);
+assert.equal(dateContext.displayDate('2026-12-16'),'16/12/2026');
+assert.equal(dateContext.displayMonth('2026-12'),'12/2026');
+assert.equal(dateContext.displayTimestamp('2026-12-17T15:08:37.000Z'),'17/12/2026 15:08:37');
+console.log('SIA: fonte visível no acesso diário, controles antigos separados e datas brasileiras sem alterar competências internas.');

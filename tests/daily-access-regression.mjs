@@ -93,7 +93,7 @@ console.log('SIA: fonte visível no acesso diário, controles antigos separados 
 }
 
 {
- const start=code.indexOf('function personalTransferRequest('),end=code.indexOf('const personalTransferNonce=',start);
+ const start=code.indexOf('function personalTransferRequest('),end=code.indexOf('function personalFollowRequest(',start);
  assert.ok(start>=0&&end>start);
  const c={};vm.runInNewContext(code.slice(start,end),c);
  const nonce='a'.repeat(32);
@@ -115,3 +115,27 @@ assert.match(code,/\$\('personalTransferNow'\)\.onclick=\(\)=>\$\('smartPersonal
 assert.match(code,/\$\('personalTransferPanel'\)\.hidden=\$\('smartPersonalSend'\)\.hidden/);
 assert.match(code,/\$\('personalTransferNow'\)\.disabled=true/);
 console.log('Transferência direta: ação junto aos resultados e mesma validação do menu.');
+
+{
+ const a=code.indexOf('function personalFollowRequest('),b=code.indexOf('const personalFollowNonce=',a);
+ assert.ok(a>=0&&b>a);
+ const c={};vm.runInNewContext(code.slice(a,b),c);
+ const nonce='a'.repeat(32),opener={};
+ assert.equal(c.personalFollowRequest('#pf-follow='+nonce),nonce);
+ assert.equal(c.personalFollowRequest('#pf-summary='+nonce),null);
+ assert.equal(c.personalFollowRequest('#pf-follow='+nonce+'&extra=1'),null);
+ const event={source:opener,origin:'https://personal-financeiro.pages.dev',data:{type:'central-personal-summary-follow-stop-v1',nonce}};
+ assert.equal(c.personalFollowStopMatches(event,opener,nonce),true);
+ assert.equal(c.personalFollowStopMatches({...event,source:{}},opener,nonce),false);
+ assert.equal(c.personalFollowStopMatches({...event,origin:'https://other.example'},opener,nonce),false);
+ assert.equal(c.personalFollowStopMatches(event,opener,'b'.repeat(32)),false);
+ const summary={month:'2026-12',sales:100,labor:10,expenses:0,cmv:null,purchases:0,operatingResult:null,exportedAt:'old'};
+ assert.equal(c.personalFollowKey(summary),c.personalFollowKey({...summary,exportedAt:'new'}));
+ assert.notEqual(c.personalFollowKey(summary),c.personalFollowKey({...summary,cmv:0,operatingResult:90}));
+ assert.match(code,/personalFollow=\{month:\$\('month'\)\.value,until:Date.now\(\)\+2\*60\*60\*1000,last:null\}/);
+ assert.match(code,/finally\{productionBusy=false;refreshProduction\(\);publishPersonalFollow\(\)\}/);
+ assert.match(code,/if\(key===personalFollow.last\)return/);
+ assert.match(code,/if\(personalFollow\)stopPersonalFollow\('Fonte alterada/);
+ assert.match(html,/id="personalFollowPanel" hidden/);
+ console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e envio apenas de mudanças.');
+}

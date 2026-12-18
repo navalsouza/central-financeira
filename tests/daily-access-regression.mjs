@@ -18,7 +18,8 @@ async function scenario(sheetFirst){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,{value:id==='productionBarraca'?'sheet':'',style:{},replaceChildren(){},append(){}});return elements.get(id)};
  let login,requests=0,connected=false;const imports=[];
  const ctx={document:{getElementById:get,createElement:()=>({}),head:{append:s=>s.onload()}},navigator:{onLine:true},localStorage:{},CentralIntegrated:{},CentralStockImport:{async read(b,e,o){imports.push({b,e,o});throw Error('Simulação de validação do backup')}},CentralAnalysis:{},CentralManagement:{empty:()=>({events:[]})},CentralVault:{create(){throw Error('test')}} ,CentralConfig:{enabled:true,clientId:'test',origin:'https://test'},CentralGoogleAuth:{create:o=>({getAccount:()=>o.requestedScope&&connected?'account':null,getToken:()=>o.requestedScope&&connected?'token':null,status:()=>({busy:false}),disconnect(){if(o.requestedScope)connected=false},async connect(){if(o.requestedScope)connected=true}})},CentralDriveRead:{create:()=>({})},CentralBarracaSheet:{scope:'sheet',create:()=>({})},CentralProductionRead:{create:()=>({async load(){requests++;throw Error('Falha temporária de rede')}})},google:{accounts:{id:{initialize:o=>login=o.callback,renderButton(){},disableAutoSelect(){}},oauth2:{}}},setInterval(){},addEventListener(){},confirm(){throw Error('Confirmação redundante')}};
- ctx.window=ctx;vm.runInNewContext(code,ctx);
+ ctx.location={hash:''};ctx.window=ctx;vm.runInNewContext(code,ctx);
+ assert.equal(get('smartPersonalSend').hidden,true,'sem solicitação, transferência direta oculta');
  assert.equal(typeof login,'function');
  if(sheetFirst){await get('sheetConnect').onclick();assert.equal(requests,0);login({credential:'id-token'})}
  else{login({credential:'id-token'});assert.equal(requests,0);await get('sheetConnect').onclick()}
@@ -89,4 +90,20 @@ console.log('SIA: fonte visível no acesso diário, controles antigos separados 
  assert.match(html,/id="smartPersonal"/);
  assert.match(code,/Não representa renda pessoal recebida/);
  console.log('Resumo Personal: valores em centavos, compras separadas do CMV e ausência de resultado não comprovado preservada.');
+}
+
+{
+ const start=code.indexOf('function personalTransferRequest('),end=code.indexOf('const personalTransferNonce=',start);
+ assert.ok(start>=0&&end>start);
+ const c={};vm.runInNewContext(code.slice(start,end),c);
+ const nonce='a'.repeat(32);
+ assert.equal(c.personalTransferRequest('#pf-summary='+nonce),nonce);
+ for(const invalid of ['', '#pf-summary=short','#pf-summary='+nonce+'&extra=1','#pf-summary='+nonce.toUpperCase()])assert.equal(c.personalTransferRequest(invalid),null);
+ const summary={format:'central-personal-summary-v1',month:'2026-12'};
+ const envelope=c.personalTransferEnvelope(nonce,summary);
+ assert.equal(envelope.type,'central-personal-summary-transfer-v1');assert.equal(envelope.nonce,nonce);assert.equal(envelope.summary,summary);
+ assert.throws(()=>c.personalTransferEnvelope('bad',summary),/inválida/);
+ assert.match(html,/id="smartPersonalSend" hidden/);
+ assert.match(code,/window\.opener\.postMessage\(personalTransferEnvelope\(personalTransferNonce,summary\),'https:\/\/personal-financeiro\.pages\.dev'\)/);
+ console.log('Transferência direta: solicitação única, confirmação explícita e destino fixo; exportação JSON mantida.');
 }

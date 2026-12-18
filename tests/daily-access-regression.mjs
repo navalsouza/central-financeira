@@ -18,7 +18,8 @@ async function scenario(sheetFirst){
  const elements=new Map();const get=id=>{if(!elements.has(id))elements.set(id,{value:id==='productionBarraca'?'sheet':'',style:{},replaceChildren(){},append(){}});return elements.get(id)};
  let login,requests=0,connected=false;const imports=[];
  const ctx={document:{getElementById:get,createElement:()=>({}),head:{append:s=>s.onload()}},navigator:{onLine:true},localStorage:{},CentralIntegrated:{},CentralStockImport:{async read(b,e,o){imports.push({b,e,o});throw Error('Simulação de validação do backup')}},CentralAnalysis:{},CentralManagement:{empty:()=>({events:[]})},CentralVault:{create(){throw Error('test')}} ,CentralConfig:{enabled:true,clientId:'test',origin:'https://test'},CentralGoogleAuth:{create:o=>({getAccount:()=>o.requestedScope&&connected?'account':null,getToken:()=>o.requestedScope&&connected?'token':null,status:()=>({busy:false}),disconnect(){if(o.requestedScope)connected=false},async connect(){if(o.requestedScope)connected=true}})},CentralDriveRead:{create:()=>({})},CentralBarracaSheet:{scope:'sheet',create:()=>({})},CentralProductionRead:{create:()=>({async load(){requests++;throw Error('Falha temporária de rede')}})},google:{accounts:{id:{initialize:o=>login=o.callback,renderButton(){},disableAutoSelect(){}},oauth2:{}}},setInterval(){},addEventListener(){},confirm(){throw Error('Confirmação redundante')}};
- ctx.window=ctx;vm.runInNewContext(code,ctx);
+ ctx.location={hash:''};ctx.window=ctx;vm.runInNewContext(code,ctx);
+ assert.equal(get('smartPersonalSend').hidden,true,'sem solicitação, transferência direta oculta');
  assert.equal(typeof login,'function');
  if(sheetFirst){await get('sheetConnect').onclick();assert.equal(requests,0);login({credential:'id-token'})}
  else{login({credential:'id-token'});assert.equal(requests,0);await get('sheetConnect').onclick()}

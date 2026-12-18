@@ -145,6 +145,8 @@ function personalTransferEnvelope(nonce,summary){
 }
 const personalTransferNonce=personalTransferRequest(location.hash);
 $('smartPersonalSend').hidden=!personalTransferNonce||!window.opener;
+$('personalTransferPanel').hidden=$('smartPersonalSend').hidden;
+$('personalTransferNow').onclick=()=>$('smartPersonalSend').onclick();
 $('smartPersonalSend').onclick=()=>{
  $('smartMenu').open=false;
  try{
@@ -154,7 +156,7 @@ $('smartPersonalSend').onclick=()=>{
   if(!confirm('Transferir somente o resumo empresarial de '+displayMonth(summary.month)+' para revisão no Personal Financeiro?'))return;
   window.opener.postMessage(personalTransferEnvelope(personalTransferNonce,summary),'https://personal-financeiro.pages.dev');
   text('smartStatus','Resumo encaminhado para revisão. Volte ao Personal Financeiro e confirme o salvamento. Se não aparecer, exporte o JSON.');
-  $('smartPersonalSend').disabled=true;
+  $('smartPersonalSend').disabled=true;$('personalTransferNow').disabled=true;
  }catch(e){text('smartStatus',e.message)}
 };
 $('smartPrint').onclick=()=>{$('smartMenu').open=false;if(data)$('printReport').click();else text('smartStatus','Conecte as fontes para imprimir o relatório.')};
@@ -179,6 +181,7 @@ function refreshProduction(message){
  $('productionReload').disabled=!available;$('productionAuto').disabled=!available;$('productionDisconnect').disabled=!stockToken&&!productionBusy;
  $('productionAuto').textContent=productionAuto?'Pausar atualização automática':'Ativar atualização automática';
  if(message)text('productionStatus',message);$('smartExport').disabled=busy||productionBusy||cloudBusy||vaultBusy;$('smartPrint').disabled=!data||busy||productionBusy||cloudBusy;
+ $('personalTransferNow').disabled=$('personalTransferPanel').hidden||$('smartPersonalSend').disabled||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent;
  $('productionLogin').hidden=!!stockToken;$('stockStep').hidden=!!stockToken;$('sheetStep').hidden=sheetConnected||!needsSheet;$('dailyConnections').hidden=!!stockToken&&(!needsSheet||sheetConnected);
  $('stockConnection').textContent=stockToken?(source.startsWith('D1 ao vivo')?'Estoque: conectado':'Estoque: identidade recebida'):'Estoque: entrar com Google';
  $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';

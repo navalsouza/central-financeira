@@ -107,3 +107,11 @@ console.log('SIA: fonte visível no acesso diário, controles antigos separados 
  assert.match(code,/window\.opener\.postMessage\(personalTransferEnvelope\(personalTransferNonce,summary\),'https:\/\/personal-financeiro\.pages\.dev'\)/);
  console.log('Transferência direta: solicitação única, confirmação explícita e destino fixo; exportação JSON mantida.');
 }
+
+assert.match(html,/id="personalTransferPanel" hidden/);
+assert.match(html,/id="personalTransferNow" type="button" disabled/);
+assert.ok(html.indexOf('id="sourceReceipt"')<html.indexOf('id="personalTransferNow"'));
+assert.match(code,/\$\('personalTransferNow'\)\.onclick=\(\)=>\$\('smartPersonalSend'\)\.onclick\(\)/);
+assert.match(code,/\$\('personalTransferPanel'\)\.hidden=\$\('smartPersonalSend'\)\.hidden/);
+assert.match(code,/\$\('personalTransferNow'\)\.disabled=true/);
+console.log('Transferência direta: ação junto aos resultados e mesma validação do menu.');

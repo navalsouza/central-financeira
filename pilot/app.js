@@ -143,6 +143,38 @@ function personalTransferEnvelope(nonce,summary){
  if(!/^[a-f0-9]{32}$/.test(nonce))throw Error('Solicitação inválida.');
  return {type:'central-personal-summary-transfer-v1',nonce,summary};
 }
+function personalFollowRequest(hash){
+ const m=String(hash||'').match(/^#pf-follow=([a-f0-9]{32})$/);
+ return m?m[1]:null;
+}
+function personalFollowKey(summary){return JSON.stringify([summary.month,summary.sales,summary.labor,summary.expenses,summary.cmv,summary.purchases,summary.operatingResult]);}
+const personalFollowNonce=personalFollowRequest(location.hash);
+let personalFollow=null;
+$('personalFollowPanel').hidden=!personalFollowNonce||!window.opener;
+function stopPersonalFollow(message){
+ personalFollow=null;$('personalFollowStart').disabled=false;$('personalFollowStop').disabled=true;
+ text('personalFollowStatus',message||'Acompanhamento pausado.');
+}
+function publishPersonalFollow(){
+ if(!personalFollow)return;
+ if(Date.now()>personalFollow.until||!window.opener||window.opener.closed){stopPersonalFollow('Sessão encerrada. Abra novamente pelo Personal.');return;}
+ if(!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return;
+ try{
+  // A fixed competence selected at activation; subsequent UI navigation does not change it.
+  const summary=personalSummary(data,personalFollow.month,new Date().toISOString()),key=personalFollowKey(summary);
+  if(key===personalFollow.last)return;
+  window.opener.postMessage({type:'central-personal-summary-follow-v1',nonce:personalFollowNonce,summary},'https://personal-financeiro.pages.dev');
+  personalFollow.last=key;text('personalFollowStatus','Resumo encaminhado ao Personal para revisão · '+displayMonth(summary.month)+'.');
+ }catch(e){text('personalFollowStatus','Acompanhamento não concluído: '+e.message)}
+}
+$('personalFollowStart').onclick=()=>{
+ if(!personalFollowNonce||!window.opener||window.opener.closed||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return;
+ if(!confirm('Acompanhar o resumo de '+displayMonth($('month').value)+' nesta sessão por até 2 horas? Somente o resumo será encaminhado; nenhuma credencial será compartilhada.'))return;
+ personalFollow={month:$('month').value,until:Date.now()+2*60*60*1000,last:null};
+ $('personalFollowStart').disabled=true;$('personalFollowStop').disabled=false;
+ publishPersonalFollow();
+};
+$('personalFollowStop').onclick=()=>stopPersonalFollow();
 const personalTransferNonce=personalTransferRequest(location.hash);
 $('smartPersonalSend').hidden=!personalTransferNonce||!window.opener;
 $('personalTransferPanel').hidden=$('smartPersonalSend').hidden;
@@ -178,6 +210,7 @@ function refreshProduction(message){
  $('sheetDisconnect').disabled=!sheetAuth?.getToken()&&!sheetBusy;
  $('sheetConnect').textContent=sheetConnected?'Planilha autorizada':'Autorizar leitura da planilha';
  $('sheetStatus').textContent=sheetConnected?'Planilha atual autorizada para leitura.':sheetBusy?'Aguardando autorização Google.':'Aguardando autorização de leitura da planilha atual.';
+ $('personalFollowStart').disabled=!!personalFollow||$('personalFollowPanel').hidden||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent;
  $('productionReload').disabled=!available;$('productionAuto').disabled=!available;$('productionDisconnect').disabled=!stockToken&&!productionBusy;
  $('productionAuto').textContent=productionAuto?'Pausar atualização automática':'Ativar atualização automática';
  if(message)text('productionStatus',message);$('smartExport').disabled=busy||productionBusy||cloudBusy||vaultBusy;$('smartPrint').disabled=!data||busy||productionBusy||cloudBusy;
@@ -187,6 +220,7 @@ function refreshProduction(message){
  $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';
 }
 function stopProduction(keepFiles=false){
+ if(personalFollow)stopPersonalFollow('Consulta desconectada.');
  productionEpoch++;productionAuto=false;stockToken=null;sheetAuth?.disconnect();
  if(source.startsWith('D1 ao vivo'))clear({keepFiles});refreshProduction('Consulta D1 desconectada.');
 }
@@ -212,12 +246,12 @@ async function refreshProductionData(){
   text('sourceReceipt',CentralProductionRead.describe(result));
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
  }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.')}
- finally{productionBusy=false;refreshProduction()}
+ finally{productionBusy=false;refreshProduction();publishPersonalFollow()}
 }
 $('productionReload').onclick=refreshProductionData;
 $('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy||sheetBusy||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};
 $('productionDisconnect').onclick=()=>{stopProduction();window.google?.accounts?.id?.disableAutoSelect()};
-function productionSourceChanged(){productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo'))clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
+function productionSourceChanged(){if(personalFollow)stopPersonalFollow('Fonte alterada. Inicie novamente após conferir.');productionAuto=false;productionEpoch++;if(source.startsWith('D1 ao vivo'))clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Fonte da Barraca alterada. Atualize para conferir.')}
 $('productionBarraca').onchange=productionSourceChanged;
 $('bFile').onchange=()=>{if($('productionBarraca').value==='local')productionSourceChanged()};
 function refreshCloud(message){

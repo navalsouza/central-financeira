@@ -147,6 +147,9 @@ function personalFollowRequest(hash){
  const m=String(hash||'').match(/^#pf-follow=([a-f0-9]{32})$/);
  return m?m[1]:null;
 }
+function personalFollowStopMatches(event,opener,nonce){
+ return !!opener&&!!nonce&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&event.data?.type==='central-personal-summary-follow-stop-v1'&&event.data.nonce===nonce;
+}
 function personalFollowKey(summary){return JSON.stringify([summary.month,summary.sales,summary.labor,summary.expenses,summary.cmv,summary.purchases,summary.operatingResult]);}
 const personalFollowNonce=personalFollowRequest(location.hash);
 let personalFollow=null;
@@ -161,7 +164,8 @@ function publishPersonalFollow(){
  if(!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return;
  try{
   // A fixed competence selected at activation; subsequent UI navigation does not change it.
-  const summary=personalSummary(data,personalFollow.month,new Date().toISOString()),key=personalFollowKey(summary);
+  if(!Array.from($('month').options||[]).some(o=>o.value===personalFollow.month)){stopPersonalFollow('Competência não disponível na consulta.');return;}
+ const summary=personalSummary(data,personalFollow.month,new Date().toISOString()),key=personalFollowKey(summary);
   if(key===personalFollow.last)return;
   window.opener.postMessage({type:'central-personal-summary-follow-v1',nonce:personalFollowNonce,summary},'https://personal-financeiro.pages.dev');
   personalFollow.last=key;text('personalFollowStatus','Resumo encaminhado ao Personal para revisão · '+displayMonth(summary.month)+'.');
@@ -175,6 +179,7 @@ $('personalFollowStart').onclick=()=>{
  publishPersonalFollow();
 };
 $('personalFollowStop').onclick=()=>stopPersonalFollow();
+window.addEventListener('message',event=>{if(personalFollowStopMatches(event,window.opener,personalFollowNonce))stopPersonalFollow('Acompanhamento pausado pelo Personal.');});
 const personalTransferNonce=personalTransferRequest(location.hash);
 $('smartPersonalSend').hidden=!personalTransferNonce||!window.opener;
 $('personalTransferPanel').hidden=$('smartPersonalSend').hidden;

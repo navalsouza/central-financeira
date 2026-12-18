@@ -90,3 +90,19 @@ console.log('SIA: fonte visível no acesso diário, controles antigos separados 
  assert.match(code,/Não representa renda pessoal recebida/);
  console.log('Resumo Personal: valores em centavos, compras separadas do CMV e ausência de resultado não comprovado preservada.');
 }
+
+{
+ const start=code.indexOf('function personalTransferRequest('),end=code.indexOf('const personalTransferNonce=',start);
+ assert.ok(start>=0&&end>start);
+ const c={};vm.runInNewContext(code.slice(start,end),c);
+ const nonce='a'.repeat(32);
+ assert.equal(c.personalTransferRequest('#pf-summary='+nonce),nonce);
+ for(const invalid of ['', '#pf-summary=short','#pf-summary='+nonce+'&extra=1','#pf-summary='+nonce.toUpperCase()])assert.equal(c.personalTransferRequest(invalid),null);
+ const summary={format:'central-personal-summary-v1',month:'2026-12'};
+ const envelope=c.personalTransferEnvelope(nonce,summary);
+ assert.equal(envelope.type,'central-personal-summary-transfer-v1');assert.equal(envelope.nonce,nonce);assert.equal(envelope.summary,summary);
+ assert.throws(()=>c.personalTransferEnvelope('bad',summary),/inválida/);
+ assert.match(html,/id="smartPersonalSend" hidden/);
+ assert.match(code,/window\.opener\.postMessage\(personalTransferEnvelope\(personalTransferNonce,summary\),'https:\/\/personal-financeiro\.pages\.dev'\)/);
+ console.log('Transferência direta: solicitação única, confirmação explícita e destino fixo; exportação JSON mantida.');
+}

@@ -95,11 +95,11 @@ try{
  const before=await storage();
  const expectText=async (tab,selector,re)=>tab.waitForFunction(([s,source])=>new RegExp(source).test(document.querySelector(s)?.textContent||''),[selector,re.source],{timeout:6000});
  const [pop]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Acompanhar Central nesta sessão'}).click()]);
- pop.on('dialog',d=>d.message().startsWith('Acompanhar o resumo')?d.accept():d.dismiss());
+ const dialogs=[];
+ pop.on('dialog',d=>{dialogs.push(d.message());return d.dismiss()});
  await pop.getByRole('button',{name:'Entrar com identidade fictícia'}).click();
  await pop.getByRole('button',{name:'Autorizar leitura da planilha'}).click();
  await expectText(pop,'#sourceReceipt',/Estoque D1: revisão 0.*Barraca: planilha atual/);
- await pop.getByRole('button',{name:'Iniciar acompanhamento no Personal'}).click();
  await expectText(page,pStatus,/Nenhuma alteração pendente/);
  await expectText(pop,cStatus,/Personal confirmou/);
  assert.equal(await storage(),before);
@@ -117,13 +117,10 @@ try{
  assert.equal(await storage(),before,'valores iguais não devem causar gravação');
  sales=1120;
  await nextRead();
- await expectText(page,pStatus,/disponível para conferência/);
- await page.getByRole('button',{name:'Conferir atualização'}).click();
- await page.getByRole('heading',{name:'Conferir resumo da Central'}).waitFor();
- await nextRead();
- assert.equal(await storage(),before,'receber e abrir revisão não devem gravar');
- await page.locator('#centralConfirm').click();
- await expectText(page,'#toast',/Resumo empresarial salvo/);
+ await expectText(page,pStatus,/atualizado automaticamente/);
+ await expectText(pop,cStatus,/resumo atualizado automaticamente/);
+ assert.equal(await page.locator('#centralConfirm').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Conferir atualização'}).isVisible(),false);
  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
  const old=JSON.parse(JSON.parse(before).find(([k])=>k===key)[1]);
  assert.deepEqual(saved.centralSummaries.filter(x=>x.month!=='2026-01'),old.centralSummaries.filter(x=>x.month!=='2026-01'));
@@ -131,6 +128,9 @@ try{
  assert.equal(saved.centralSummaries.find(x=>x.month==='2026-01').sales,112000);
  assert.deepEqual({...saved,centralSummaries:old.centralSummaries},old,'registros fora do resumo devem permanecer idênticos');
  const after=await storage();
+ const copies=JSON.parse(after);
+ assert.equal(JSON.parse(copies.find(([k])=>k===key+'.centralPrevious.'+summary.month+'.'+summary.exportedAt)[1]).sales,100000);
+ assert.equal(copies.find(([k])=>k===key+'.beforeImport')[1],'backup-ficticio-anterior');
  await page.getByRole('button',{name:'Rendas',exact:true}).click();
  await nextRead();
  await expectText(page,pStatus,/Nenhuma alteração pendente/);
@@ -142,7 +142,8 @@ try{
  await pop.clock.fastForward(61_000);
  assert.equal(reads,stopped,'pausa deve parar consultas');
  assert.equal(await storage(),after);
+ assert.deepEqual(dialogs,[],'nenhuma confirmação após conectar as fontes');
  assert.deepEqual(errors,[]);
  assert.deepEqual(blocked,[],'requisições inesperadas foram bloqueadas');
- console.log('Páginas completas: autorização, fontes fictícias, atualização automática, horário, resumo igual sem gravação, revisão explícita, deduplicação, dados preservados e pausa aprovados.');
+ console.log('Páginas completas: autorização, fontes fictícias, atualização automática, horário, resumo igual sem gravação, atualização automática sem diálogo, deduplicação, dados preservados e pausa aprovados.');
 }finally{await browser.close()}

@@ -275,13 +275,48 @@ function initProductionIdentity(){
  }});
  google.accounts.id.renderButton($('productionLogin'),{theme:'outline',size:'large',text:'signin_with'});
 }
+const siaRelayEndpoint='https://sia-relay-producao.cb-souza03.workers.dev/v1/business-summary';
+let siaRelayBusy=false,siaRelayQueued=null,siaRelayAutoStarted=false;
+function siaRelayStatus(message){
+ const node=$('siaRelayStatus');if(!node)return;node.hidden=!message;node.textContent=message;
+}
+function queueSiaRelay(result,token,epoch){
+ if(globalThis.CentralConfig?.siaRelayEnabled!==true||result.barracaSource!=='sheet'||!token||token!==stockToken||epoch!==productionEpoch)return;
+ try{
+  const month=String($('month').value||'');
+  const summary=personalSummary(result.data,month,result.checkedAt);
+  if(summary.sales===null){siaRelayStatus('Aguardando registros de vendas desta competência.');return;}
+  siaRelayQueued={token,epoch,summary};
+  if(!siaRelayBusy)void drainSiaRelay();
+ }catch(e){siaRelayStatus('Resumo não publicado: '+e.message);}
+}
+async function drainSiaRelay(){
+ siaRelayBusy=true;
+ try{
+  while(siaRelayQueued){
+   const job=siaRelayQueued;siaRelayQueued=null;
+   if(job.token!==stockToken||job.epoch!==productionEpoch)continue;
+   try{
+    const url=new URL(siaRelayEndpoint);url.searchParams.set('month',job.summary.month);
+    const response=await fetch(url,{method:'PUT',credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+job.token,'Content-Type':'application/json'},body:JSON.stringify(job.summary)});
+    if(job.token!==stockToken||job.epoch!==productionEpoch)continue;
+    if(response.status===409){siaRelayStatus('O canal privado já tem uma consulta mais recente.');continue;}
+    if(!response.ok)throw Error('O canal privado não confirmou a atualização.');
+    const receipt=await response.json();
+    if(!['saved','unchanged'].includes(receipt.status)||!Number.isFinite(Date.parse(receipt.checkedAt)))throw Error('Confirmação inválida.');
+    if(job.token===stockToken&&job.epoch===productionEpoch)siaRelayStatus('Resumo disponível no Personal para '+displayMonth(job.summary.month)+' · '+new Date(receipt.checkedAt).toLocaleTimeString('pt-BR')+'.');
+   }catch(e){if(job.token===stockToken&&job.epoch===productionEpoch)siaRelayStatus('Sincronização privada indisponível. Nova tentativa na próxima leitura.');}
+  }
+ }finally{siaRelayBusy=false;}
+}
 async function refreshProductionData(){
  if(!productionReader||!stockToken||productionBusy||busy||cloudBusy||sheetBusy||navigator.onLine===false||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;
- auto=false;productionBusy=true;const n=++productionEpoch;refreshProduction('Consultando estoque e Barraca...');
+ auto=false;productionBusy=true;const n=++productionEpoch,token=stockToken;refreshProduction('Consultando estoque e Barraca...');
  try{
   const result=await productionReader.load();if(n!==productionEpoch)return;
   display(result.data,'D1 ao vivo · Barraca '+(result.barracaSource==='sheet'?'planilha atual':result.barracaSource==='drive'?'Drive (snapshot)':'backup local'));
   text('sourceReceipt',CentralProductionRead.describe(result));
+  if(globalThis.CentralConfig?.siaRelayEnabled===true&&result.barracaSource==='sheet'){if(!siaRelayAutoStarted){siaRelayAutoStarted=true;productionAuto=true;}queueSiaRelay(result,token,n);}
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
  }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.');if(personalFollow)stopPersonalFollow('Consulta não concluída. Atualize as fontes e inicie novamente.')}
  finally{productionBusy=false;refreshProduction();if(personalAutoNonce&&!personalAutoAttempted)startPersonalFollow(true);publishPersonalFollow()}

@@ -18,6 +18,26 @@ if(preview){
  assert.match(cOrigin,/^https:\/\/[a-f0-9]{8}\.central-financeira-5oc\.pages\.dev$/);
  assert.match(pOrigin,/^https:\/\/[a-f0-9]{8}\.personal-financeiro\.pages\.dev$/);
 }
+const relayMode=process.env.SIA_RELAY_BROWSER==='1';
+const relayOrigin='https://sia-relay-producao.cb-souza03.workers.dev';
+let worker,relayEnv,relayStore,relayWrites=0,relayReads=0;
+if(relayMode){
+ assert.equal(preview,false,'O teste do canal usa as origens oficiais interceptadas.');
+ const {DatabaseSync}=await import('node:sqlite');
+ const repo=resolve(process.env.SIA_WORKER_REPO_PATH||'../controle-estoque');
+ const {createRelay}=await import('node:url').then(({pathToFileURL})=>import(pathToFileURL(resolve(repo,'server/sia-relay/worker.mjs'))));
+ relayStore=new DatabaseSync(':memory:');
+ const accounts=new DatabaseSync(':memory:');
+ const adapter=db=>({prepare:sql=>({bind:(...args)=>({first:async()=>db.prepare(sql).get(...args),run:async()=>({meta:db.prepare(sql).run(...args)})}),first:async()=>db.prepare(sql).get()})});
+ relayStore.exec(await readFile(resolve(repo,'server/sia-relay/schema.sql'),'utf8'));
+ accounts.exec("CREATE TABLE stock_environment(id,environment); INSERT INTO stock_environment VALUES(1,'production'); CREATE TABLE stock_users(subject,role,active); INSERT INTO stock_users VALUES('fixture-user','admin',1)");
+ relayEnv={SIA_ENABLED:'true',SIA_DB:adapter(relayStore),STOCK_ACCOUNTS:adapter(accounts)};
+ worker=createRelay({now:()=>Date.parse('2026-01-10T12:00:00Z'),verify:(token,aud)=>{
+  const expected=aud.includes('-3q83')?'fixture-id':aud.includes('-kavq')?'fixture-personal':null;
+  if(token!==expected)throw Error('sessão fictícia inválida');
+  return {subject:'fixture-user'};
+ }});
+}
 const gisUrl='https://accounts.google.com/gsi/client';
 const stockUrl='https://controle-estoque-api-producao.cb-souza03.workers.dev/api/central/stock';
 const email='admin@example.invalid', day='2026-01-05';
@@ -36,18 +56,26 @@ const sheet=(sales)=>({
  'Investimentos':[['Data','Tipo','Descrição','Valor (R$)']]
 });
 const gis=`window.google={accounts:{
- id:{initialize(o){this.callback=o.callback},renderButton(el){const b=document.createElement('button');b.textContent='Entrar com identidade fictícia';b.onclick=()=>this.callback({credential:'fixture-id'});el.append(b)},disableAutoSelect(){}},
+ id:{initialize(o){this.callback=o.callback},renderButton(el){const b=document.createElement('button');b.textContent='Entrar com identidade fictícia';b.onclick=()=>this.callback({credential:location.hostname==='personal-financeiro.pages.dev'?'fixture-personal':'fixture-id'});el.append(b)},disableAutoSelect(){}},
  oauth2:{hasGrantedAllScopes(){return true},initTokenClient(o){return {requestAccessToken(){o.callback({access_token:'fixture-sheet',expires_in:7200})}}}}
 }};`;
 const cStatus='#personalFollowStatus', pStatus='.pf-follow-status';
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
 try{
- const ctx=await browser.newContext({serviceWorkers:'block',timezoneId:'America/Sao_Paulo'});
+ let ctx=await browser.newContext({serviceWorkers:'block',timezoneId:'America/Sao_Paulo'});
  let sales=1000,reads=0;
  const blocked=[], errors=[];
- ctx.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
- await ctx.route('**/*',async route=>{
+ async function routeContext(context){
+ context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
+ await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),origin=url.origin;
+  if(relayMode&&origin===relayOrigin&&url.pathname==='/v1/business-summary'){
+   if(req.method()==='PUT')relayWrites++;
+   if(req.method()==='GET')relayReads++;
+   const request=new Request(req.url(),{method:req.method(),headers:await req.allHeaders(),...(req.method()==='PUT'?{body:req.postData()}: {})});
+   const response=await worker.fetch(request,relayEnv);
+   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+  }
   const cors={'access-control-allow-origin':cOrigin,'access-control-allow-headers':'authorization','access-control-allow-methods':'GET, OPTIONS'};
   const json=body=>route.fulfill({headers:cors,json:body});
   if(req.url()===gisUrl&&req.method()==='GET')return route.fulfill({contentType:types['.js'],body:gis});
@@ -56,7 +84,7 @@ try{
   const sheetRead=origin==='https://sheets.googleapis.com'&&/^\/v4\/spreadsheets\/[A-Za-z0-9_-]+\/values:batchGet$/.test(url.pathname);
   if((stock||identity||sheetRead)&&req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
   if((stock||identity||sheetRead)&&req.method()==='GET'&&req.headers().authorization===(stock?'Bearer fixture-id':'Bearer fixture-sheet')){
-   if(stock){reads++;return json({format:'estoque-central-read-v1',email,checkedAt:'2026-01-05T12:00:00Z',envelope})}
+   if(stock){reads++;return json({format:'estoque-central-read-v1',email,checkedAt:new Date(Date.UTC(2026,0,5,12,0,reads)).toISOString(),envelope})}
    if(identity)return json({sub:'fixture-user',email,email_verified:true});
    return json({spreadsheetId:url.pathname.split('/')[3],valueRanges:Object.entries(sheet(sales)).map(([name,values])=>({range:"'"+name+"'!A1:D1000",majorDimension:'ROWS',values}))});
   }
@@ -68,7 +96,9 @@ try{
     // For an isolated preview pair only, redirect the two exact origin literals
     // in browser responses, without modifying any deployed asset or endpoint.
     const remap=preview&&['/pilot/app.js','/pilot/config.js','/real/app-v17.js'].includes(url.pathname);
-    const body=remap?raw.toString('utf8').replaceAll(cOfficial,cOrigin).replaceAll(pOfficial,pOrigin):raw;
+    let body=remap?raw.toString('utf8').replaceAll(cOfficial,cOrigin).replaceAll(pOfficial,pOrigin):raw;
+    if(relayMode&&url.pathname==='/pilot/config.js')body=raw.toString('utf8').replace('siaRelayEnabled:false','siaRelayEnabled:true');
+    if(relayMode&&url.pathname==='/real/app-v17.js')body=raw.toString('utf8').replace('const enabled=false; // Enable only after verified production routing and D1 enrollment.','const enabled=true;');
     return route.fulfill({contentType:types[extname(path)],body});
    }
    if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
@@ -76,6 +106,42 @@ try{
   blocked.push(req.method()+' '+url.origin+url.pathname);
   return route.abort();
  });
+ }
+ await routeContext(ctx);
+ if(relayMode){
+  const centralPage=await ctx.newPage();
+  await centralPage.clock.install({time:new Date('2026-01-10T12:00:00Z')});
+  await centralPage.goto(cOrigin+'/pilot/');
+  await centralPage.getByRole('button',{name:'Entrar com identidade fictícia'}).click();
+  await centralPage.getByRole('button',{name:'Autorizar leitura da planilha'}).click();
+  await centralPage.waitForFunction(()=>document.querySelector('#siaRelayStatus').textContent.includes('Resumo disponível no Personal'));
+  sales=1120;
+  await centralPage.clock.fastForward(61_000);
+  // Wait on the persisted result, not on the page’s previously displayed success.
+  for(let k=0;k<60&&relayWrites<2;k++)await new Promise(r=>setTimeout(r,40));
+  assert.equal(relayWrites,2);
+  for(let k=0;k<60;k++){
+   const row=relayStore.prepare('SELECT payload FROM sia_business_summary').get();
+   if(row&&JSON.parse(row.payload).sales===112000)break;
+   await new Promise(r=>setTimeout(r,40));
+  }
+  assert.equal(JSON.parse(relayStore.prepare('SELECT payload FROM sia_business_summary').get().payload).sales,112000);
+  await ctx.close();
+  ctx=await browser.newContext({serviceWorkers:'block',timezoneId:'America/Sao_Paulo'});
+  await routeContext(ctx);
+  const reader=await ctx.newPage();
+  await reader.clock.install({time:new Date('2026-01-10T12:00:00Z')});
+  await reader.goto(pOrigin+'/real/');
+  const before=await reader.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  await reader.getByRole('button',{name:'Entrar com identidade fictícia'}).click();
+  await reader.waitForFunction(()=>document.querySelector('#pfSiaStatus').textContent.includes('Última consulta na Central'));
+  assert.match(await reader.locator('#pfSiaSummary').textContent(),/1\.120,00/);
+  assert.equal(await reader.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),before,'leitura não grava dados locais');
+  assert.equal(relayReads,1);
+  assert.deepEqual(blocked,[]);
+  assert.deepEqual(errors,[]);
+  console.log('Canal privado: a Central publicou e fechou; o Personal abriu em outro perfil e leu o resumo atualizado sem gravar lançamentos.');
+ }else{
  const page=await ctx.newPage();
  await page.clock.install({time:new Date('2026-01-10T12:00:00Z')});
  await page.goto(pOrigin+'/real/');
@@ -146,4 +212,5 @@ try{
  assert.deepEqual(errors,[]);
  assert.deepEqual(blocked,[],'requisições inesperadas foram bloqueadas');
  console.log('Páginas completas: autorização, fontes fictícias, atualização automática, horário, resumo igual sem gravação, atualização automática sem diálogo, deduplicação, dados preservados e pausa aprovados.');
+ }
 }finally{await browser.close()}

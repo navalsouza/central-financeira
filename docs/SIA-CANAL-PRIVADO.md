@@ -1,0 +1,6 @@
+# SIA — envio ao canal privado
+A sincronização atual por janelas continua igual enquanto o canal privado estiver desligado. Para a nova integração, o Worker separado deve estar publicado, com D1 dedicado e autorização por conta administrativa (ver servidor do Controle de Estoque). Não transportar token de leitura da planilha, credenciais do Drive, arquivo bruto nem movimentações de estoque.
+A Central publica o resumo da competência selecionada a cada nova consulta confiável à planilha atual e ao estoque. Usa a hora de leitura informada pelo Estoque para não substituir uma consulta posterior. Um aviso de canal indisponível não impede carregar os relatórios da Central.
+O Personal recupera o resumo em sessão independente e exibe os dados empresariais separados dos lançamentos; a leitura não escreve no armazenamento pessoal.
+Para testar o canal, gere o build local (`sh build-pages.sh`) e execute `SIA_RELAY_BROWSER=1 node tests/personal-follow-full-pages.mjs`, com Chromium e as cópias dos repositórios Personal e Estoque, ou defina `PERSONAL_REPO_PATH` e `SIA_WORKER_REPO_PATH`. O modo de teste habilita a função apenas nas respostas interceptadas.
+Não ligar o flag de produção nem associar um banco ativo a uma prévia. Uma segunda fase deve mover a consulta das fontes para o servidor para capturar mudanças mesmo sem uma sessão da Central.

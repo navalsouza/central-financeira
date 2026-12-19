@@ -152,7 +152,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.27/);
+ assert.match(html,/app\.js\?v=16\.28/);
  console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 

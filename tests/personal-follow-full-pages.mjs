@@ -97,8 +97,8 @@ try{
     // in browser responses, without modifying any deployed asset or endpoint.
     const remap=preview&&['/pilot/app.js','/pilot/config.js','/real/app-v17.js'].includes(url.pathname);
     let body=remap?raw.toString('utf8').replaceAll(cOfficial,cOrigin).replaceAll(pOfficial,pOrigin):raw;
-    if(relayMode&&url.pathname==='/pilot/config.js')body=raw.toString('utf8').replace('siaRelayEnabled:false','siaRelayEnabled:true');
-    if(relayMode&&url.pathname==='/real/app-v17.js')body=raw.toString('utf8').replace('const enabled=false; // Enable only after verified production routing and D1 enrollment.','const enabled=true;');
+    if(url.pathname==='/pilot/config.js')body=String(body).replace(/siaRelayEnabled:(?:true|false)/,'siaRelayEnabled:'+relayMode);
+    if(url.pathname==='/real/app-v17.js')body=String(body).replace(/const enabled=(?:true|false); \/\/ (?:Canal privado de produção verificado\.|Enable only after verified production routing and D1 enrollment\.)/,'const enabled='+relayMode+';');
     return route.fulfill({contentType:types[extname(path)],body});
    }
    if(url.pathname==='/favicon.ico')return route.fulfill({status:204});

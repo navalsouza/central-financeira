@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: navalsouza/personal-financeiro
-          ref: 9c09ff4327bfe5b5d47ebfd5b34ef6460b78f355
+          ref: bb587b0dbcee5d81f7c36f80aae0a4a1778eb5ce
           path: personal-homologacao
           persist-credentials: false
       - uses: actions/checkout@v4

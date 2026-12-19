@@ -21,6 +21,8 @@ jobs:
         run: node tests/barraca-sheet-regression.mjs
       - name: Testar acesso diário simplificado
         run: node tests/daily-access-regression.mjs
+      - name: Testar resumo recebido do canal privado
+        run: node tests/sia-shared-summary.test.mjs
       - name: Conferir sintaxe e build
         run: |
           find migration pilot -name '*.js' -print0 | xargs -0 -n 1 node --check

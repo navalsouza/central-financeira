@@ -1,0 +1,25 @@
+name: Homologação isolada Central e Personal
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.head_ref == 'homologacao-sia-integracao-20261219'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: navalsouza/personal-financeiro
+          ref: 6388d7df9ed858ff45b635ce5041c17f1ac74951
+          path: personal-homologacao
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/personal-follow-integration.mjs && node tests/personal-follow-browser.mjs
+        env:
+          PERSONAL_REPO_PATH: personal-homologacao

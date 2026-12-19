@@ -1,9 +1,10 @@
 // Run with the Personal Financeiro homologation checked out next to this repository.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
 const central=readFileSync(new URL('../pilot/app.js',import.meta.url),'utf8');
-const personal=readFileSync(new URL('../../personal-financeiro/real/app-v17.js',import.meta.url),'utf8');
+const personal=readFileSync(process.env.PERSONAL_REPO_PATH?resolve(process.env.PERSONAL_REPO_PATH,'real/app-v17.js'):new URL('../../personal-financeiro/real/app-v17.js',import.meta.url),'utf8');
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert.ok(i>=0&&j>i);return s.slice(i,j)};
 const cOrigin='https://central-financeira-5oc.pages.dev',pOrigin='https://personal-financeiro.pages.dev',nonce='a'.repeat(32);
 const example={format:'central-personal-summary-v1',month:'2026-12',exportedAt:'2026-12-18T12:00:00.000Z',sales:100000,labor:5000,expenses:3000,cmv:null,purchases:40000,operatingResult:null};

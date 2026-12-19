@@ -242,6 +242,7 @@ function initVault(){
  $('vaultLock').onclick=()=>{if(vaultBusy)return;if(managementDirty&&!confirm('Há alterações ainda não salvas. Bloquear e descartar as alterações da sessão?'))return;try{vault.lock();management=M.empty();managementDirty=false;render();vaultRefresh('Cofre bloqueado; registros removidos da memória.')}catch(e){vaultRefresh(e.message)}};
 }
 function refreshProduction(message){
+ if(!stockToken&&$("siaSharedSummary"))$("siaSharedSummary").hidden=true;
  const sheetConnected=!!sheetAuth?.getAccount(),needsSheet=$('productionBarraca').value==='sheet';
  const available=!!productionReader&&!!stockToken&&!productionBusy&&!busy&&!cloudBusy&&!sheetBusy&&(!needsSheet||sheetConnected)&&navigator.onLine!==false;
  $('sheetConnect').disabled=!sheetAuth||!window.google?.accounts?.oauth2||sheetBusy||productionBusy||cloudBusy||busy||sheetConnected;
@@ -259,7 +260,7 @@ function refreshProduction(message){
 }
 function stopProduction(keepFiles=false){
  if(personalFollow)stopPersonalFollow('Consulta desconectada.');
- productionEpoch++;productionAuto=false;stockToken=null;sheetAuth?.disconnect();
+ productionEpoch++;productionAuto=false;stockToken=null;sheetAuth?.disconnect();void receiveSiaShared();
  if(source.startsWith('D1 ao vivo'))clear({keepFiles});refreshProduction('Consulta D1 desconectada.');
 }
 function consultWhenReady(){
@@ -271,12 +272,49 @@ function initProductionIdentity(){
   if(!r?.credential||productionBusy||busy||cloudBusy||sheetBusy)return;
   auto=false;productionEpoch++;stockToken=r.credential;productionAuto=false;
   if(source.startsWith('D1 ao vivo'))clear({keepFiles:true,keepProductionAuth:true});
-  refreshProduction('Identidade recebida. Aguardando a planilha ou a consulta.');consultWhenReady();
+  refreshProduction('Identidade recebida. Aguardando a planilha ou a consulta.');void receiveSiaShared();consultWhenReady();
  }});
  google.accounts.id.renderButton($('productionLogin'),{theme:'outline',size:'large',text:'signin_with'});
 }
 const siaRelayEndpoint='https://sia-relay-producao.cb-souza03.workers.dev/v1/business-summary';
 let siaRelayBusy=false,siaRelayQueued=null,siaRelayAutoStarted=false;
+// Consolidação em leitura, independente da planilha ou de backup aberto nesta janela.
+let siaShared=null,siaSharedPending=null;
+const siaMonth=()=>String($('month').value||'');
+function paintSiaShared(status=''){
+ const panel=$('siaSharedSummary');if(!panel)return;
+ panel.hidden=!stockToken||globalThis.CentralConfig?.siaRelayEnabled!==true;
+ const row=siaShared?.token===stockToken&&siaShared.month===siaMonth()?siaShared:null;
+ text('siaSharedStatus',(row?'Último recebimento: '+new Date(row.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília). ':'')+status);
+ text('siaSharedAmounts',row?'Faturamento: '+money(row.summary.sales)+' • Funcionários: '+money(row.summary.labor)+' • Despesas: '+money(row.summary.expenses)+' • Compras de estoque: '+money(row.summary.purchases)+' • Resultado: '+money(row.summary.operatingResult):'');
+}
+async function receiveSiaShared(){
+ const token=stockToken,month=siaMonth();
+ if(!token||globalThis.CentralConfig?.siaRelayEnabled!==true||!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month)){siaShared=null;paintSiaShared();return;}
+ if(siaSharedPending?.token===token&&siaSharedPending.month===month)return;
+ const flight={token,month};siaSharedPending=flight;
+ const current=()=>siaSharedPending===flight&&stockToken===token&&siaMonth()===month;
+ try{
+  if(navigator.onLine===false){paintSiaShared('Sem internet.');return;}
+  if(siaShared?.token!==token||siaShared?.month!==month)paintSiaShared('Consultando o resumo do mês…');
+  const url=new URL(siaRelayEndpoint);url.searchParams.set('month',month);
+  const r=await fetch(url,{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+token}});
+  if(!current())return;
+  if(r.status===401||r.status===403){siaShared=null;paintSiaShared('Sessão do resumo indisponível. Confira a conta Google administrativa.');return;}
+  const packet=await r.json();if(!current())return;
+  if(r.status===404&&packet.code==='summary_missing'){siaShared=null;paintSiaShared('Nenhum resumo confirmado para este mês.');return;}
+  if(!r.ok)throw Error('Resumo indisponível.');
+  const summary=packet.summary,at=Date.parse(packet.observedAt);
+  if(summary?.format!=='central-personal-summary-v1'||summary.month!==month||!Number.isFinite(at)||!Number.isFinite(Date.parse(summary.exportedAt))||at<Date.parse(summary.exportedAt)||!['sales','labor','expenses','purchases','operatingResult'].every(k=>summary[k]===null||Number.isSafeInteger(summary[k])&&Math.abs(summary[k])<=1e12))throw Error('Resumo inválido.');
+  if(siaShared?.token===token&&siaShared.month===month&&at<siaShared.at)throw Error('Resumo atrasado.');
+  siaShared={token,month,summary,at};paintSiaShared();
+ }catch(e){if(current())paintSiaShared('Não foi possível atualizar agora.');}
+ finally{if(siaSharedPending===flight)siaSharedPending=null;}
+}
+$('month').addEventListener?.('change',()=>void receiveSiaShared());
+setInterval(()=>{if(!document.hidden)void receiveSiaShared();},60000);
+window.addEventListener('online',()=>void receiveSiaShared());
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)void receiveSiaShared()});
 function siaRelayStatus(message){
  const node=$('siaRelayStatus');if(!node)return;node.hidden=!message;node.textContent=message;
 }

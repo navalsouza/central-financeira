@@ -150,10 +150,20 @@ function personalFollowRequest(hash){
 function personalFollowStopMatches(event,opener,nonce){
  return !!opener&&!!nonce&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&event.data?.type==='central-personal-summary-follow-stop-v1'&&event.data.nonce===nonce;
 }
+function personalFollowAckMatches(event,opener,nonce,session,now){
+ const x=event.data,sent=session?.sent;
+ return !!opener&&!!nonce&&!!sent&&now<=session.until&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&x?.type==='central-personal-summary-follow-ack-v1'&&x.nonce===nonce&&x.month===sent.month&&x.exportedAt===sent.exportedAt&&['unchanged','pending','rejected'].includes(x.status);
+}
+function personalFollowAckMessage(status,month){
+ const period=displayMonth(month);
+ return status==='unchanged'?'Personal confirmou o recebimento · '+period+' · sem alterações pendentes.':status==='pending'?'Personal confirmou o recebimento · '+period+' · atualização aguardando conferência no Personal.':'Personal não aceitou o resumo · '+period+' · confira o aviso no Personal.';
+}
 function personalFollowKey(summary){return JSON.stringify([summary.month,summary.sales,summary.labor,summary.expenses,summary.cmv,summary.purchases,summary.operatingResult]);}
 const personalFollowNonce=personalFollowRequest(location.hash);
 let personalFollow=null;
-$('personalFollowPanel').hidden=!personalFollowNonce||!window.opener;
+$('personalFollowPanel').hidden=!personalFollowNonce||!window.opener||window.opener.closed;
+$('personalFollowGuide').hidden=!$('personalFollowPanel').hidden||!!(personalTransferRequest(location.hash)&&window.opener&&!window.opener.closed);
+if(!$('personalFollowPanel').hidden)text('personalFollowStatus','Solicitação do Personal recebida. Carregue as fontes e inicie o acompanhamento.');
 function stopPersonalFollow(message){
  personalFollow=null;$('personalFollowStart').disabled=false;$('personalFollowStop').disabled=true;
  text('personalFollowStatus',message||'Acompanhamento pausado.');
@@ -167,8 +177,11 @@ function publishPersonalFollow(){
   if(!Array.from($('month').options||[]).some(o=>o.value===personalFollow.month)){stopPersonalFollow('Competência não disponível na consulta.');return;}
  const summary=personalSummary(data,personalFollow.month,new Date().toISOString()),key=personalFollowKey(summary);
   if(key===personalFollow.last)return;
+  const sent={month:summary.month,exportedAt:summary.exportedAt,ack:null};
   window.opener.postMessage({type:'central-personal-summary-follow-v1',nonce:personalFollowNonce,summary},'https://personal-financeiro.pages.dev');
-  personalFollow.last=key;text('personalFollowStatus','Resumo encaminhado ao Personal para revisão · '+displayMonth(summary.month)+'.');
+  personalFollow.sent=sent;personalFollow.last=key;
+  text('personalFollowStatus','Resumo enviado · '+displayMonth(summary.month)+' · aguardando confirmação do Personal.');
+  setTimeout(()=>{if(personalFollow?.sent===sent&&!sent.ack)text('personalFollowStatus','Sem confirmação de recebimento do Personal. Confira se ambas as janelas estão abertas; se necessário, reinicie pelo Personal.');},15000);
  }catch(e){text('personalFollowStatus','Acompanhamento não concluído: '+e.message)}
 }
 $('personalFollowStart').onclick=()=>{
@@ -179,7 +192,13 @@ $('personalFollowStart').onclick=()=>{
  publishPersonalFollow();
 };
 $('personalFollowStop').onclick=()=>stopPersonalFollow();
-window.addEventListener('message',event=>{if(personalFollowStopMatches(event,window.opener,personalFollowNonce))stopPersonalFollow('Acompanhamento pausado pelo Personal.');});
+window.addEventListener('message',event=>{
+ if(personalFollowStopMatches(event,window.opener,personalFollowNonce)){stopPersonalFollow('Acompanhamento pausado pelo Personal.');return;}
+ if(personalFollowAckMatches(event,window.opener,personalFollowNonce,personalFollow,Date.now())){
+  personalFollow.sent.ack=event.data.status;
+  text('personalFollowStatus',personalFollowAckMessage(event.data.status,event.data.month));
+ }
+});
 const personalTransferNonce=personalTransferRequest(location.hash);
 $('smartPersonalSend').hidden=!personalTransferNonce||!window.opener;
 $('personalTransferPanel').hidden=$('smartPersonalSend').hidden;

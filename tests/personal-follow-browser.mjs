@@ -30,8 +30,8 @@ try{
  const ctx=await browser.newContext({serviceWorkers:'block'});
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());
-  if(url.origin===pOrigin)return route.fulfill({contentType:'text/html',body:'<button>Abrir</button><p class="pf-follow-status"></p><button data-action="pf-follow-review">Revisar</button><button data-action="pf-follow-stop">Pausar</button><script>'+pScript+'</script>'});
-  if(url.origin===cOrigin)return route.fulfill({contentType:'text/html',body:'<select id="month"><option>2026-12</option></select><p id="sourceReceipt">Consulta fictícia</p><div id="personalFollowPanel"></div><p id="personalFollowGuide"></p><p id="personalFollowStatus"></p><button id="personalFollowStart">Iniciar</button><button id="personalFollowStop">Pausar</button><script>'+cScript+'</script>'});
+  if(url.origin===pOrigin)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<button>Abrir</button><p class="pf-follow-status"></p><button data-action="pf-follow-review">Revisar</button><button data-action="pf-follow-stop">Pausar</button><script>'+pScript+'</script>'});
+  if(url.origin===cOrigin)return route.fulfill({contentType:'text/html; charset=utf-8',body:'<select id="month"><option>2026-12</option></select><p id="sourceReceipt">Consulta fictícia</p><div id="personalFollowPanel"></div><p id="personalFollowGuide"></p><p id="personalFollowStatus"></p><button id="personalFollowStart">Iniciar</button><button id="personalFollowStop">Pausar</button><script>'+cScript+'</script>'});
   return route.abort();
  });
  const page=await ctx.newPage();await page.goto(pOrigin+'/real/');

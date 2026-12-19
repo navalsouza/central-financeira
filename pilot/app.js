@@ -152,17 +152,19 @@ function personalFollowStopMatches(event,opener,nonce){
 }
 function personalFollowAckMatches(event,opener,nonce,session,now){
  const x=event.data,sent=session?.sent;
- return !!opener&&!!nonce&&!!sent&&!sent.ack&&now<=session.until&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&x?.type==='central-personal-summary-follow-ack-v1'&&x.nonce===nonce&&x.month===sent.month&&x.exportedAt===sent.exportedAt&&['unchanged','pending','rejected'].includes(x.status);
+ return !!opener&&!!nonce&&!!sent&&!sent.ack&&now<=session.until&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&x?.type==='central-personal-summary-follow-ack-v1'&&x.nonce===nonce&&x.month===sent.month&&x.exportedAt===sent.exportedAt&&['unchanged','pending','saved','rejected'].includes(x.status);
 }
 function personalFollowAckMessage(status,month,at){
  const period=displayMonth(month)+(at?' · '+new Date(at).toLocaleTimeString('pt-BR'):'');
- return status==='unchanged'?'Personal confirmou o recebimento · '+period+' · sem alterações pendentes.':status==='pending'?'Personal confirmou o recebimento · '+period+' · atualização aguardando conferência no Personal.':'Personal não aceitou o resumo · '+period+' · confira o aviso no Personal.';
+ return status==='unchanged'?'Personal confirmou o recebimento · '+period+' · sem alterações pendentes.':status==='saved'?'Personal confirmou o recebimento · '+period+' · resumo atualizado automaticamente.':status==='pending'?'Personal confirmou o recebimento · '+period+' · atualização aguardando conferência no Personal.':'Personal não aceitou o resumo · '+period+' · confira o aviso no Personal.';
 }
-const personalFollowNonce=personalFollowRequest(location.hash);
+const personalFollowNonce=personalFollowRequest(location.hash)||String(location.hash).match(/^#pf-auto=([a-f0-9]{32})$/)?.[1]||null;
+const personalAutoNonce=String(location.hash).startsWith('#pf-auto=')?personalFollowNonce:null;
+let personalAutoAttempted=false,personalAutoTrusted=false;
 let personalFollow=null;
 $('personalFollowPanel').hidden=!personalFollowNonce||!window.opener||window.opener.closed;
 $('personalFollowGuide').hidden=!$('personalFollowPanel').hidden||!!(personalTransferRequest(location.hash)&&window.opener&&!window.opener.closed);
-if(!$('personalFollowPanel').hidden)text('personalFollowStatus','Solicitação do Personal recebida. Carregue as fontes, selecione o mês e inicie o acompanhamento.');
+if(!$('personalFollowPanel').hidden)text('personalFollowStatus',personalAutoNonce?'Aguardando as fontes. A sincronização começa sozinha.':'Solicitação do Personal recebida. Carregue as fontes, selecione o mês e inicie o acompanhamento.');
 function stopPersonalFollow(message){
  if(personalFollow?.startedAuto){productionAuto=false;refreshProduction();}
  personalFollow=null;$('personalFollowStart').disabled=false;$('personalFollowStop').disabled=true;
@@ -185,22 +187,32 @@ function publishPersonalFollow(){
   setTimeout(()=>{if(personalFollow?.sent===sent&&!sent.ack)text('personalFollowStatus','Sem confirmação de recebimento do Personal. Confira se ambas as janelas estão abertas; se necessário, reinicie pelo Personal.');},15000);
  }catch(e){text('personalFollowStatus','Acompanhamento não concluído: '+e.message)}
 }
-$('personalFollowStart').onclick=()=>{
- if(!personalFollowNonce||!window.opener||window.opener.closed||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return;
- if(!confirm('Acompanhar o resumo de '+displayMonth($('month').value)+' nesta sessão por até 2 horas? Somente o resumo será encaminhado; nenhuma credencial será compartilhada.'))return;
+function startPersonalFollow(automatic=false){
+ if(personalFollow||!personalFollowNonce||!window.opener||window.opener.closed||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return false;
+ if(personalAutoNonce&&!personalAutoTrusted)return false;
+ if(!personalAutoNonce&&!confirm('Acompanhar o resumo de '+displayMonth($('month').value)+' nesta sessão por até 2 horas? Somente o resumo será encaminhado; nenhuma credencial será compartilhada.'))return false;
+ personalAutoAttempted=true;
  personalFollow={month:$('month').value,until:Date.now()+2*60*60*1000,startedAuto:!productionAuto};
  $('personalFollowStart').disabled=true;$('personalFollowStop').disabled=false;
  productionAuto=true;refreshProduction('Atualização automática ativa a cada 60 segundos nesta aba.');
- publishPersonalFollow();
-};
+ if(!automatic)publishPersonalFollow();
+ return true;
+}
+$('personalFollowStart').onclick=()=>startPersonalFollow();
 $('personalFollowStop').onclick=()=>stopPersonalFollow();
 window.addEventListener('message',event=>{
+ if(personalAutoNonce&&!personalAutoTrusted&&event.source===window.opener&&event.origin==='https://personal-financeiro.pages.dev'&&event.data?.type==='central-personal-auto-start-v1'&&event.data.nonce===personalAutoNonce){
+  personalAutoTrusted=true;startPersonalFollow();return;
+ }
  if(personalFollowStopMatches(event,window.opener,personalFollowNonce)){stopPersonalFollow('Acompanhamento pausado pelo Personal.');return;}
  if(personalFollowAckMatches(event,window.opener,personalFollowNonce,personalFollow,Date.now())){
   personalFollow.sent.ack=event.data.status;
   text('personalFollowStatus',personalFollowAckMessage(event.data.status,event.data.month,Date.now()));
  }
 });
+if(personalAutoNonce&&window.opener&&!window.opener.closed){
+ window.opener.postMessage({type:'central-personal-auto-ready-v1',nonce:personalAutoNonce},'https://personal-financeiro.pages.dev');
+}
 const personalTransferNonce=personalTransferRequest(location.hash);
 $('smartPersonalSend').hidden=!personalTransferNonce||!window.opener;
 $('personalTransferPanel').hidden=$('smartPersonalSend').hidden;
@@ -272,7 +284,7 @@ async function refreshProductionData(){
   text('sourceReceipt',CentralProductionRead.describe(result));
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
  }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.');if(personalFollow)stopPersonalFollow('Consulta não concluída. Atualize as fontes e inicie novamente.')}
- finally{productionBusy=false;refreshProduction();publishPersonalFollow()}
+ finally{productionBusy=false;refreshProduction();if(personalAutoNonce&&!personalAutoAttempted)startPersonalFollow(true);publishPersonalFollow()}
 }
 $('productionReload').onclick=refreshProductionData;
 $('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy||sheetBusy||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};

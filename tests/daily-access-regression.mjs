@@ -141,9 +141,10 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.equal(c.personalFollowAckMatches(ack,opener,nonce,null,0),false);
  assert.match(c.personalFollowAckMessage('unchanged','2026-12'),/sem alterações pendentes/);
  assert.match(c.personalFollowAckMessage('pending','2026-12'),/aguardando conferência/);
+ assert.match(c.personalFollowAckMessage('saved','2026-12'),/atualizado automaticamente/);
  assert.match(c.personalFollowAckMessage('rejected','2026-12'),/não aceitou/);
  assert.match(code,/personalFollow=\{month:\$\('month'\)\.value,until:Date.now\(\)\+2\*60\*60\*1000,startedAuto:!productionAuto\}/);
- assert.match(code,/finally\{productionBusy=false;refreshProduction\(\);publishPersonalFollow\(\)\}/);
+ assert.match(code,/finally\{productionBusy=false;refreshProduction\(\);if\(personalAutoNonce&&!personalAutoAttempted\)startPersonalFollow\(true\);publishPersonalFollow\(\)\}/);
  assert.match(code,/Math.max\(Date.now\(\),Number.isFinite\(previousAt\)/);
  assert.match(code,/if\(personalFollow\)stopPersonalFollow\('Fonte alterada/);
  assert.match(html,/id="personalFollowPanel" hidden/);
@@ -151,7 +152,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.26/);
+ assert.match(html,/app\.js\?v=16\.27/);
  console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 

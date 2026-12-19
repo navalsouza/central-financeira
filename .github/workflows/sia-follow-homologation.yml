@@ -5,14 +5,14 @@ permissions:
   contents: read
 jobs:
   browser:
-    if: github.head_ref == 'homologacao-sia-integracao-20261219'
+    if: github.head_ref == 'homologacao-sia-sincronizacao-direta'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: navalsouza/personal-financeiro
-          ref: 6388d7df9ed858ff45b635ce5041c17f1ac74951
+          ref: 619a64445150675c6153a3c5a72cd4e50682fba9
           path: personal-homologacao
           persist-credentials: false
       - uses: actions/setup-node@v4

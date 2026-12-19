@@ -131,9 +131,6 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.equal(c.personalFollowStopMatches({...event,source:{}},opener,nonce),false);
  assert.equal(c.personalFollowStopMatches({...event,origin:'https://other.example'},opener,nonce),false);
  assert.equal(c.personalFollowStopMatches(event,opener,'b'.repeat(32)),false);
- const summary={month:'2026-12',sales:100,labor:10,expenses:0,cmv:null,purchases:0,operatingResult:null,exportedAt:'old'};
- assert.equal(c.personalFollowKey(summary),c.personalFollowKey({...summary,exportedAt:'new'}));
- assert.notEqual(c.personalFollowKey(summary),c.personalFollowKey({...summary,cmv:0,operatingResult:90}));
  const session={until:1000,sent:{month:'2026-12',exportedAt:'2026-12-18T12:00:00.000Z'}};
  const ack={source:opener,origin:'https://personal-financeiro.pages.dev',data:{type:'central-personal-summary-follow-ack-v1',nonce,month:session.sent.month,exportedAt:session.sent.exportedAt,status:'unchanged'}};
  assert.equal(c.personalFollowAckMatches(ack,opener,nonce,session,1000),true);
@@ -145,17 +142,17 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(c.personalFollowAckMessage('unchanged','2026-12'),/sem alterações pendentes/);
  assert.match(c.personalFollowAckMessage('pending','2026-12'),/aguardando conferência/);
  assert.match(c.personalFollowAckMessage('rejected','2026-12'),/não aceitou/);
- assert.match(code,/personalFollow=\{month:\$\('month'\)\.value,until:Date.now\(\)\+2\*60\*60\*1000,last:null\}/);
+ assert.match(code,/personalFollow=\{month:\$\('month'\)\.value,until:Date.now\(\)\+2\*60\*60\*1000,startedAuto:!productionAuto\}/);
  assert.match(code,/finally\{productionBusy=false;refreshProduction\(\);publishPersonalFollow\(\)\}/);
- assert.match(code,/if\(key===personalFollow.last\)return/);
+ assert.match(code,/Math.max\(Date.now\(\),Number.isFinite\(previousAt\)/);
  assert.match(code,/if\(personalFollow\)stopPersonalFollow\('Fonte alterada/);
  assert.match(html,/id="personalFollowPanel" hidden/);
  assert.ok(html.indexOf('id="dailyAccess"')<html.indexOf('id="personalFollowPanel"')&&html.indexOf('id="personalFollowPanel"')<html.indexOf('id="sourceSettings"'));
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.25/);
- console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e envio apenas de mudanças.');
+ assert.match(html,/app\.js\?v=16\.26/);
+ console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 
 {
@@ -167,7 +164,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  const window={opener,addEventListener:(name,handler)=>handlers[name]=handler};
  $('month').value='2026-12';$('month').options=[{value:'2026-12'}];$('sourceReceipt').textContent='Comprovante de consulta';
  const example={format:'central-personal-summary-v1',month:'2026-12',sales:100,labor:10,expenses:0,cmv:null,purchases:0,operatingResult:null};
- const c={$,window,location:{hash:'#pf-follow='+nonce},data:{},source:'D1 ao vivo · Barraca Drive (snapshot)',busy:false,productionBusy:false,cloudBusy:false,sheetBusy:false,confirm:()=>true,displayMonth:m=>m.slice(5)+'/'+m.slice(0,4),text:(id,s)=>$(id).textContent=s,personalSummary:(_,month,exportedAt)=>({...example,month,exportedAt}),setTimeout:fn=>timers.push(fn)};
+ const c={$,window,location:{hash:'#pf-follow='+nonce},data:{},source:'D1 ao vivo · Barraca Drive (snapshot)',busy:false,productionBusy:false,cloudBusy:false,sheetBusy:false,productionAuto:false,refreshProduction:()=>{},confirm:()=>true,displayMonth:m=>m.slice(5)+'/'+m.slice(0,4),text:(id,s)=>$(id).textContent=s,personalSummary:(_,month,exportedAt)=>({...example,month,exportedAt}),setTimeout:fn=>timers.push(fn)};
  vm.runInNewContext(code.slice(start,end),c);
  assert.equal($('personalFollowPanel').hidden,false);
  assert.match($('personalFollowStatus').textContent,/Carregue as fontes/);
@@ -187,8 +184,17 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  timers[0]();
  assert.match($('personalFollowStatus').textContent,/Personal confirmou/);
  c.publishPersonalFollow();
- assert.equal(sent.length,1,'resumo idêntico não é reenviado');
+ assert.equal(sent.length,2,'nova consulta envia resumo idêntico para confirmar');
+ assert.equal(c.productionAuto,true);
+ assert.notEqual(sent[1].message.summary.exportedAt,msg.summary.exportedAt);
+ handlers.message(ack);
+ assert.match($('personalFollowStatus').textContent,/aguardando confirmação/,'ACK antigo não confirma nova consulta');
+ const ack2={...ack,data:{...ack.data,exportedAt:sent[1].message.summary.exportedAt}};
+ handlers.message(ack2);
+ assert.match($('personalFollowStatus').textContent,/Personal confirmou o recebimento/);
+ assert.match($('personalFollowStatus').textContent,/\d{2}:\d{2}:\d{2}/);
  $('personalFollowStop').onclick();
+ assert.equal(c.productionAuto,false);
  handlers.message(ack);
  assert.match($('personalFollowStatus').textContent,/pausado/);
  console.log('Confirmação real: envio sem presunção de recebimento, timeout, rejeição de ACK incorreto e confirmação válida em sessão.');

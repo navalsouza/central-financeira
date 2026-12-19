@@ -152,19 +152,19 @@ function personalFollowStopMatches(event,opener,nonce){
 }
 function personalFollowAckMatches(event,opener,nonce,session,now){
  const x=event.data,sent=session?.sent;
- return !!opener&&!!nonce&&!!sent&&now<=session.until&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&x?.type==='central-personal-summary-follow-ack-v1'&&x.nonce===nonce&&x.month===sent.month&&x.exportedAt===sent.exportedAt&&['unchanged','pending','rejected'].includes(x.status);
+ return !!opener&&!!nonce&&!!sent&&!sent.ack&&now<=session.until&&event.source===opener&&event.origin==='https://personal-financeiro.pages.dev'&&x?.type==='central-personal-summary-follow-ack-v1'&&x.nonce===nonce&&x.month===sent.month&&x.exportedAt===sent.exportedAt&&['unchanged','pending','rejected'].includes(x.status);
 }
-function personalFollowAckMessage(status,month){
- const period=displayMonth(month);
+function personalFollowAckMessage(status,month,at){
+ const period=displayMonth(month)+(at?' · '+new Date(at).toLocaleTimeString('pt-BR'):'');
  return status==='unchanged'?'Personal confirmou o recebimento · '+period+' · sem alterações pendentes.':status==='pending'?'Personal confirmou o recebimento · '+period+' · atualização aguardando conferência no Personal.':'Personal não aceitou o resumo · '+period+' · confira o aviso no Personal.';
 }
-function personalFollowKey(summary){return JSON.stringify([summary.month,summary.sales,summary.labor,summary.expenses,summary.cmv,summary.purchases,summary.operatingResult]);}
 const personalFollowNonce=personalFollowRequest(location.hash);
 let personalFollow=null;
 $('personalFollowPanel').hidden=!personalFollowNonce||!window.opener||window.opener.closed;
 $('personalFollowGuide').hidden=!$('personalFollowPanel').hidden||!!(personalTransferRequest(location.hash)&&window.opener&&!window.opener.closed);
-if(!$('personalFollowPanel').hidden)text('personalFollowStatus','Solicitação do Personal recebida. Carregue as fontes e inicie o acompanhamento.');
+if(!$('personalFollowPanel').hidden)text('personalFollowStatus','Solicitação do Personal recebida. Carregue as fontes, selecione o mês e inicie o acompanhamento.');
 function stopPersonalFollow(message){
+ if(personalFollow?.startedAuto){productionAuto=false;refreshProduction();}
  personalFollow=null;$('personalFollowStart').disabled=false;$('personalFollowStop').disabled=true;
  text('personalFollowStatus',message||'Acompanhamento pausado.');
 }
@@ -175,11 +175,12 @@ function publishPersonalFollow(){
  try{
   // A fixed competence selected at activation; subsequent UI navigation does not change it.
   if(!Array.from($('month').options||[]).some(o=>o.value===personalFollow.month)){stopPersonalFollow('Competência não disponível na consulta.');return;}
- const summary=personalSummary(data,personalFollow.month,new Date().toISOString()),key=personalFollowKey(summary);
-  if(key===personalFollow.last)return;
+  const previousAt=Date.parse(personalFollow.sent?.exportedAt||'');
+  const exportedAt=new Date(Math.max(Date.now(),Number.isFinite(previousAt)?previousAt+1:0)).toISOString();
+  const summary=personalSummary(data,personalFollow.month,exportedAt);
   const sent={month:summary.month,exportedAt:summary.exportedAt,ack:null};
   window.opener.postMessage({type:'central-personal-summary-follow-v1',nonce:personalFollowNonce,summary},'https://personal-financeiro.pages.dev');
-  personalFollow.sent=sent;personalFollow.last=key;
+  personalFollow.sent=sent;
   text('personalFollowStatus','Resumo enviado · '+displayMonth(summary.month)+' · aguardando confirmação do Personal.');
   setTimeout(()=>{if(personalFollow?.sent===sent&&!sent.ack)text('personalFollowStatus','Sem confirmação de recebimento do Personal. Confira se ambas as janelas estão abertas; se necessário, reinicie pelo Personal.');},15000);
  }catch(e){text('personalFollowStatus','Acompanhamento não concluído: '+e.message)}
@@ -187,8 +188,9 @@ function publishPersonalFollow(){
 $('personalFollowStart').onclick=()=>{
  if(!personalFollowNonce||!window.opener||window.opener.closed||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent)return;
  if(!confirm('Acompanhar o resumo de '+displayMonth($('month').value)+' nesta sessão por até 2 horas? Somente o resumo será encaminhado; nenhuma credencial será compartilhada.'))return;
- personalFollow={month:$('month').value,until:Date.now()+2*60*60*1000,last:null};
+ personalFollow={month:$('month').value,until:Date.now()+2*60*60*1000,startedAuto:!productionAuto};
  $('personalFollowStart').disabled=true;$('personalFollowStop').disabled=false;
+ productionAuto=true;refreshProduction('Atualização automática ativa a cada 60 segundos nesta aba.');
  publishPersonalFollow();
 };
 $('personalFollowStop').onclick=()=>stopPersonalFollow();
@@ -196,7 +198,7 @@ window.addEventListener('message',event=>{
  if(personalFollowStopMatches(event,window.opener,personalFollowNonce)){stopPersonalFollow('Acompanhamento pausado pelo Personal.');return;}
  if(personalFollowAckMatches(event,window.opener,personalFollowNonce,personalFollow,Date.now())){
   personalFollow.sent.ack=event.data.status;
-  text('personalFollowStatus',personalFollowAckMessage(event.data.status,event.data.month));
+  text('personalFollowStatus',personalFollowAckMessage(event.data.status,event.data.month,Date.now()));
  }
 });
 const personalTransferNonce=personalTransferRequest(location.hash);
@@ -269,7 +271,7 @@ async function refreshProductionData(){
   display(result.data,'D1 ao vivo · Barraca '+(result.barracaSource==='sheet'?'planilha atual':result.barracaSource==='drive'?'Drive (snapshot)':'backup local'));
   text('sourceReceipt',CentralProductionRead.describe(result));
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
- }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.')}
+ }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.');if(personalFollow)stopPersonalFollow('Consulta não concluída. Atualize as fontes e inicie novamente.')}
  finally{productionBusy=false;refreshProduction();publishPersonalFollow()}
 }
 $('productionReload').onclick=refreshProductionData;
@@ -309,7 +311,7 @@ function initCloud(){
  $('auto').onclick=async()=>{if(!auth.getAccount())return;auto=!auto;refreshCloud(auto?'Atualização automática ativa nesta aba.':'Atualização automática desativada.');if(auto)await refreshSources()};
  $('disconnect').onclick=()=>{auto=false;auth.disconnect();clear();refreshCloud('Conta desconectada; dados removidos da sessão.')};
  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>{refreshCloud('Conecte a conta Google administrativa.');initProductionIdentity()};script.onerror=()=>refreshCloud('Autorização Google não carregada.');document.head.append(script);
- setInterval(()=>{if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Autorização da planilha expirada. Autorize novamente a planilha.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
+ setInterval(()=>{if(personalFollow&&(Date.now()>personalFollow.until||!window.opener||window.opener.closed))stopPersonalFollow('Sessão encerrada. Abra novamente pelo Personal.');if(source==='D1 ao vivo · Barraca planilha atual'&&!sheetAuth?.getAccount()){clear({keepFiles:true,keepProductionAuth:true});refreshProduction('Autorização da planilha expirada. Autorize novamente a planilha.')}if(productionAuto&&stockToken&&navigator.onLine!==false)void refreshProductionData();if(!auth.getAccount()){if(auto||source.startsWith('Google Drive')||source==='D1 ao vivo · Barraca Drive (snapshot)'){clear();refreshCloud('Autorização encerrada. Reconecte a conta.')}return}if(auto&&navigator.onLine!==false)refreshSources()},60000);
  window.addEventListener('offline',()=>{auto=false;productionAuto=false;productionEpoch++;epoch++;refreshCloud('Sem internet. Última leitura não representa necessariamente o estado atual.')});window.addEventListener('online',()=>refreshCloud('Conexão de rede restabelecida; atualize as fontes.'));
  }catch(e){auth=null;reader=null;refreshCloud(e.message)}
 }

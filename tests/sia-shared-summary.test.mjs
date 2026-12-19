@@ -8,7 +8,7 @@ const nodes={month:{value:'2026-12',addEventListener(){}},siaSharedSummary:{hidd
 const messages={};
 let get,pending,fetches=0;
 const g={URL,AbortSignal,navigator:{onLine:true},stockToken:null,CentralConfig:{siaRelayEnabled:true},siaRelayEndpoint:'https://relay.invalid/v1/business-summary',
- $:id=>nodes[id],text:(id,value)=>{messages[id]=value},money:x=>String(x),
+ $:id=>nodes[id],text:(id,value)=>{messages[id]=value},money:x=>String(x),displayMonth:x=>x,
  setInterval:fn=>{g.tick=fn},window:{addEventListener(){}},document:{hidden:false,addEventListener(){}},
  fetch:async(u,i)=>{assert.equal(i.method,'GET');fetches++;return get(u,i)}};
 const a=js.indexOf('let siaShared=null'),b=js.indexOf('function siaRelayStatus',a);

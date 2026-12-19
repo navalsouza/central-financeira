@@ -280,12 +280,17 @@ const siaRelayEndpoint='https://sia-relay-producao.cb-souza03.workers.dev/v1/bus
 let siaRelayBusy=false,siaRelayQueued=null,siaRelayAutoStarted=false;
 // Consolidação em leitura, independente da planilha ou de backup aberto nesta janela.
 let siaShared=null,siaSharedPending=null;
-const siaMonth=()=>String($('month').value||'');
+const siaMonth=()=>{
+ const selection=String($('month').value||'');
+ if(/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(selection))return selection;
+ const parts=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date());
+ return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value;
+};
 function paintSiaShared(status=''){
  const panel=$('siaSharedSummary');if(!panel)return;
  panel.hidden=!stockToken||globalThis.CentralConfig?.siaRelayEnabled!==true;
  const row=siaShared?.token===stockToken&&siaShared.month===siaMonth()?siaShared:null;
- text('siaSharedStatus',(row?'Último recebimento: '+new Date(row.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília). ':'')+status);
+ text('siaSharedStatus',(row?displayMonth(row.month)+' • Último recebimento: '+new Date(row.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília). ':'')+status);
  text('siaSharedAmounts',row?'Faturamento: '+money(row.summary.sales)+' • Funcionários: '+money(row.summary.labor)+' • Despesas: '+money(row.summary.expenses)+' • Compras de estoque: '+money(row.summary.purchases)+' • Resultado: '+money(row.summary.operatingResult):'');
 }
 async function receiveSiaShared(){
@@ -353,7 +358,7 @@ async function refreshProductionData(){
  try{
   const result=await productionReader.load();if(n!==productionEpoch)return;
   display(result.data,'D1 ao vivo · Barraca '+(result.barracaSource==='sheet'?'planilha atual':result.barracaSource==='drive'?'Drive (snapshot)':'backup local'));
-  text('sourceReceipt',CentralProductionRead.describe(result));
+  text('sourceReceipt',CentralProductionRead.describe(result));void receiveSiaShared();
   if(globalThis.CentralConfig?.siaRelayEnabled===true&&result.barracaSource==='sheet'){if(!siaRelayAutoStarted){siaRelayAutoStarted=true;productionAuto=true;}queueSiaRelay(result,token,n);}
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
  }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.');if(personalFollow)stopPersonalFollow('Consulta não concluída. Atualize as fontes e inicie novamente.')}

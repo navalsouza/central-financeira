@@ -8,14 +8,18 @@ function row(id,cells){const tr=document.createElement('tr');for(const v of cell
 function cards(id,items){const el=$(id);el.replaceChildren();for(const [label,value] of items){const div=document.createElement('div');div.className='kpi';div.textContent=label;const b=document.createElement('strong');b.textContent=String(value);div.append(b);el.append(div)}}
 const displayMetric=(r,k)=>k==='sale'&&!r.salesRecorded||k==='stockConsumed'&&!r.consumptionRecorded||k==='operatingResult'&&!r.resultKnown||['laborAccrued','expense'].includes(k)&&!r.salesRecorded?null:r[k];
 function panel(id){$(id).open=true}
-function clear({keepFiles=false,keepProductionAuth=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;if(!keepProductionAuth){stockToken=null;sheetAuth?.disconnect();}refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;$('smartPrint').disabled=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceReceipt','sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value='';smartPending={};text('smartStatus','')}text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
+function clear({keepFiles=false,keepProductionAuth=false}={}){revision++;epoch++;auto=false;productionAuto=false;productionEpoch++;if(!keepProductionAuth){stockToken=null;sheetAuth?.disconnect();}refreshProduction();refreshCloud();data=null;source='';$('dashboard').hidden=true;$('smartPrint').disabled=true;for(const id of ['month','kpis','comparison','historyRows','bars','stockKpis','costRows','seasonRows','alertRows','changeRows','rankRows','goalRows','closureRows','forecastRows','priceKpis','dailyRows','annualRows','healthKpis','healthNotes','reconcileKpis','reconcileRows'])$(id).replaceChildren();for(const id of ['sourceReceipt','sourceLabel','cashNote','vacationText','forecastNote','reconcileStatus','reconcileScenario'])text(id,'');if(!keepFiles){$('bFile').value='';$('eFile').value='';smartPending={};text('smartStatus','')}paintSiaShared();text('status',managementDirty?'Dados das fontes removidos. Registros gerenciais não exportados permanecem na memória.':'Dados das fontes removidos.');}
 function deepSafe(x){let count=0;function scan(v,d){if(++count>500000||d>40)throw Error('Arquivo excede limite de estrutura.');if(v&&typeof v==='object')for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('Chave inválida no arquivo.');scan(v[k],d+1)}else if(typeof v==='number'&&!Number.isFinite(v))throw Error('Número inválido.')}scan(x,0);return x}
 async function parse(id){const f=$(id).files[0];if(!f)throw Error('Selecione os dois backups.');if(f.size>6*1024*1024)throw Error('Arquivo excede 6 MiB.');return deepSafe(JSON.parse(await f.text()))}
-function display(d,label){text('sourceReceipt','');const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=displayMonth(m);$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();refreshProduction();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
+function display(d,label){text('sourceReceipt','');const selected=data&&source===label?$('month').value:null;data=d;source=label;$('month').replaceChildren();const r=A.analyze(d);for(const m of r.months){const o=document.createElement('option');o.value=m;o.textContent=displayMonth(m);$('month').append(o)}if(!r.current){clear();throw Error('Não há competências com registros.')} $('month').value=r.months.includes(selected)?selected:r.current.month;$('dashboard').hidden=false;render();paintSiaShared();refreshProduction();if(!selected){panel('history');$('sourceSettings').open=false;}text('status',label+' — '+d.events.length+' eventos validados, '+r.months.length+' competências.');}
 function bars(rows){const out=$('bars');out.replaceChildren();const max=Math.max(1,...rows.flatMap(r=>[Math.abs(r.sale),Math.abs(r.operatingResult)]));for(const r of rows){const line=document.createElement('div');line.className='barRow';const name=document.createElement('span');name.textContent=displayMonth(r.month);const track=document.createElement('div');track.className='track';for(const [label,v,cl] of [['Faturamento',displayMetric(r,'sale'),''],['Resultado',displayMetric(r,'operatingResult'),' result'+(r.operatingResult<0?' negative':'')]]){if(v===null){const missing=document.createElement('small');missing.textContent=label+': não apurado';track.append(missing);continue}const bar=document.createElement('div');bar.className='bar'+cl;bar.title=label+': '+money(v);bar.setAttribute('aria-label',bar.title);const fill=document.createElement('span');fill.style.width=(Math.abs(v)/max*100)+'%';bar.append(fill);track.append(bar)}line.append(name,track);out.append(line)}}
 function render(){if(!data)return;const a=A.analyze(data,$('month').value),r=a.current,p=a.previous;
 text('sourceLabel',source+' • competência '+displayMonth(r.month));
-cards('kpis',[['Faturamento',money(displayMetric(r,'sale'))],['CMV',money(displayMetric(r,'stockConsumed'))],['Funcionários',money(displayMetric(r,'laborAccrued'))],['Outras despesas',money(displayMetric(r,'expense'))],['Lucro operacional',money(displayMetric(r,'operatingResult'))],['Margem operacional',pct(r.margin)],['Compras de estoque',money(r.stockPurchased)],['Caixa estimado',money(r.estimatedCash)]]);
+$('detailedResult')?.parentElement?.classList.toggle('is-pending',!r.resultKnown);
+$('detailedResult')?.parentElement?.classList.toggle('is-negative',r.resultKnown&&r.operatingResult<0);
+text('detailedResult',r.resultKnown?money(displayMetric(r,'operatingResult')):'Não apurado');
+text('detailedResultNote',r.resultKnown?(r.margin!=null?'Margem operacional: '+pct(r.margin):'Resultado das fontes consultadas.'):'As fontes ainda não comprovam o resultado desta competência.');
+cards('kpis',[['Faturamento',money(displayMetric(r,'sale'))],['CMV',money(displayMetric(r,'stockConsumed'))],['Funcionários',money(displayMetric(r,'laborAccrued'))],['Outras despesas',money(displayMetric(r,'expense'))],['Compras de estoque',money(r.stockPurchased)],['Caixa estimado',money(r.estimatedCash)]]);
 text('cashNote',(!r.resultKnown?'ATENÇÃO: '+(!r.salesRecorded?'sem vendas registradas. ':'')+(!r.consumptionRecorded?'sem consumo comercial registrado. ':'')+'Resultado não apurado. ':'')+r.cashStatus+'. Compras e CMV são separados; retiradas reembolsáveis não entram no CMV comercial.');
 const v=a.variations;cards('comparison',[['Faturamento',pct(v?.sales)],['Lucro',pct(v?.operatingResult)],['Margem',v?.marginPoints==null?'Sem base':v.marginPoints.toFixed(2)+' p.p.'],['CMV',pct(v?.cmv)]]);
 $('historyRows').replaceChildren();for(const x of a.monthly)row('historyRows',[displayMonth(x.month),money(displayMetric(x,'sale')),money(displayMetric(x,'stockConsumed')),money(displayMetric(x,'laborAccrued')),money(displayMetric(x,'expense')),money(displayMetric(x,'operatingResult')),pct(x.margin),money(x.stockPurchased)]);bars(a.monthly);
@@ -164,6 +168,7 @@ let personalAutoAttempted=false,personalAutoTrusted=false;
 let personalFollow=null;
 $('personalFollowPanel').hidden=!personalFollowNonce||!window.opener||window.opener.closed;
 $('personalFollowGuide').hidden=!$('personalFollowPanel').hidden||!!(personalTransferRequest(location.hash)&&window.opener&&!window.opener.closed);
+if(!$('personalFollowPanel').hidden)$('dailySources').open=true;
 if(!$('personalFollowPanel').hidden)text('personalFollowStatus',personalAutoNonce?'Aguardando as fontes. A sincronização começa sozinha.':'Solicitação do Personal recebida. Carregue as fontes, selecione o mês e inicie o acompanhamento.');
 function stopPersonalFollow(message){
  if(personalFollow?.startedAuto){productionAuto=false;refreshProduction();}
@@ -242,7 +247,7 @@ function initVault(){
  $('vaultLock').onclick=()=>{if(vaultBusy)return;if(managementDirty&&!confirm('Há alterações ainda não salvas. Bloquear e descartar as alterações da sessão?'))return;try{vault.lock();management=M.empty();managementDirty=false;render();vaultRefresh('Cofre bloqueado; registros removidos da memória.')}catch(e){vaultRefresh(e.message)}};
 }
 function refreshProduction(message){
- if(!stockToken&&$("siaSharedSummary"))$("siaSharedSummary").hidden=true;
+ if(!stockToken)paintSiaShared();
  const sheetConnected=!!sheetAuth?.getAccount(),needsSheet=$('productionBarraca').value==='sheet';
  const available=!!productionReader&&!!stockToken&&!productionBusy&&!busy&&!cloudBusy&&!sheetBusy&&(!needsSheet||sheetConnected)&&navigator.onLine!==false;
  $('sheetConnect').disabled=!sheetAuth||!window.google?.accounts?.oauth2||sheetBusy||productionBusy||cloudBusy||busy||sheetConnected;
@@ -255,6 +260,8 @@ function refreshProduction(message){
  if(message)text('productionStatus',message);$('smartExport').disabled=busy||productionBusy||cloudBusy||vaultBusy;$('smartPrint').disabled=!data||busy||productionBusy||cloudBusy;
  $('personalTransferNow').disabled=$('personalTransferPanel').hidden||$('smartPersonalSend').disabled||!data||!source.startsWith('D1 ao vivo · Barraca ')||busy||productionBusy||cloudBusy||sheetBusy||!$('sourceReceipt').textContent;
  $('productionLogin').hidden=!!stockToken;$('stockStep').hidden=!!stockToken;$('sheetStep').hidden=sheetConnected||!needsSheet;$('dailyConnections').hidden=!!stockToken&&(!needsSheet||sheetConnected);
+ $('homeRefresh').disabled=navigator.onLine===false||!stockToken||productionBusy||busy||cloudBusy||sheetBusy;
+ text('homeConnection',navigator.onLine===false?'Sem conexão':productionBusy?'Atualizando os resultados…':stockToken?(available?'Fontes prontas para consulta':'Google conectado · resumo automático'):'Consulta protegida por login Google');
  $('stockConnection').textContent=stockToken?(source.startsWith('D1 ao vivo')?'Estoque: conectado':'Estoque: identidade recebida'):'Estoque: entrar com Google';
  $('dailyHint').textContent=productionBusy?'Carregando os dados das duas fontes…':!stockToken?'Entre com Google no Estoque.':needsSheet&&!sheetConnected?'Autorize a leitura da planilha da Barraca.':available?(source.startsWith('D1 ao vivo')?'Dados carregados. Atualize quando desejar.':'Fontes prontas. A consulta inicial é automática; se necessário, tente atualizar.'):'Confira o estado da conexão.';
 }
@@ -288,10 +295,24 @@ const siaMonth=()=>{
 };
 function paintSiaShared(status=''){
  const panel=$('siaSharedSummary');if(!panel)return;
- panel.hidden=!stockToken||globalThis.CentralConfig?.siaRelayEnabled!==true;
- const row=siaShared?.token===stockToken&&siaShared.month===siaMonth()?siaShared:null;
- text('siaSharedStatus',(row?displayMonth(row.month)+' • Último recebimento: '+new Date(row.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília). ':'')+status);
- text('siaSharedAmounts',row?'Faturamento: '+money(row.summary.sales)+' • Funcionários: '+money(row.summary.labor)+' • Despesas: '+money(row.summary.expenses)+' • Compras de estoque: '+money(row.summary.purchases)+' • Resultado: '+money(row.summary.operatingResult):'');
+ const active=!!stockToken&&globalThis.CentralConfig?.siaRelayEnabled===true;
+ const row=active&&siaShared?.token===stockToken&&siaShared.month===siaMonth()?siaShared:null;
+ const detailed=!!data;
+ panel.hidden=detailed||!active;
+ $('homeEmpty').hidden=detailed||active;
+ text('homeEmptyText',stockToken?'Abra Fontes e conexões para consultar o painel detalhado.':'Entre com sua conta Google para ver o último resumo recebido.');
+ $('homeSummaryData').hidden=!row||detailed;
+ const when=row?new Date(row.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'';
+ text('siaSharedStatus',row?displayMonth(row.month)+' · Recebido em '+when+' (Brasília).'+(status?' '+status+' Exibindo a última cópia recebida.':''):status||'Aguardando o primeiro resumo desta competência.');
+ if(!row||detailed){
+  text('homeResult','');text('homeResultNote','');$('homeKpis').replaceChildren();return;
+ }
+ const x=row.summary;
+ $('homeResult')?.parentElement?.classList.toggle('is-pending',x.operatingResult==null);
+ $('homeResult')?.parentElement?.classList.toggle('is-negative',x.operatingResult!=null&&x.operatingResult<0);
+ text('homeResult',x.operatingResult==null?'Não apurado':money(x.operatingResult));
+ text('homeResultNote',x.operatingResult==null?'O resumo ainda não comprova o resultado do mês.':'Resultado informado no resumo recebido.');
+ cards('homeKpis',[['Faturamento',x.sales],['Funcionários',x.labor],['Despesas',x.expenses],['Compras de estoque',x.purchases]].map(([name,v])=>[name,v==null?'Não apurado':money(v)]));
 }
 async function receiveSiaShared(){
  const token=stockToken,month=siaMonth();
@@ -363,6 +384,19 @@ async function refreshProductionData(){
   refreshProduction('Consulta concluída. Confira o comprovante das fontes junto aos resultados.');
  }catch(e){if(n!==productionEpoch)return;clear({keepFiles:true,keepProductionAuth:true});if(/Sessão do estoque expirada|Conta sem acesso administrativo/.test(e.message))stockToken=null;if(/Autorização da planilha expirada|contas Google das fontes são diferentes/i.test(e.message))sheetAuth?.disconnect();refreshProduction('Consulta não concluída: '+e.message+' Corrija a conexão indicada ou tente atualizar.');if(personalFollow)stopPersonalFollow('Consulta não concluída. Atualize as fontes e inicie novamente.')}
  finally{productionBusy=false;refreshProduction();if(personalAutoNonce&&!personalAutoAttempted)startPersonalFollow(true);publishPersonalFollow()}
+}
+$('homeSources').onclick=()=>{$('dailySources').open=true;$('dailySources').scrollIntoView?.({block:'start'});$('dailySources').querySelector?.('summary')?.focus()};
+$('homeRefresh').onclick=async()=>{
+ if($('homeRefresh').disabled)return;
+ if(!$('productionReload').disabled){await refreshProductionData();return;}
+ const token=stockToken;
+ $('homeRefresh').disabled=true;
+ paintSiaShared('Consultando o resumo…');
+ await receiveSiaShared();
+ if(token===stockToken)refreshProduction();
+};
+for(const [link,target] of [['homeHistory','history'],['homeInventory','inventory'],['homeAlerts','alerts']]){
+ $(link).onclick=()=>{panel(target)};
 }
 $('productionReload').onclick=refreshProductionData;
 $('productionAuto').onclick=()=>{if(!stockToken||productionBusy||busy||cloudBusy||sheetBusy||($('productionBarraca').value==='sheet'&&!sheetAuth?.getAccount()))return;productionAuto=!productionAuto;refreshProduction(productionAuto?'Atualização D1 ativa a cada 60 segundos nesta aba.':'Atualização D1 pausada.');if(productionAuto)void refreshProductionData()};

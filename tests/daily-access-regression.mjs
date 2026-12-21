@@ -4,6 +4,9 @@ import vm from 'node:vm';
 const code=readFileSync(new URL('../pilot/app.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../pilot/index.html',import.meta.url),'utf8');
 assert.match(html,/<details id="sourceSettings">/);
+assert.match(html,/<details id="dailySources">/);
+assert.ok(html.indexOf('id="siaSharedSummary"')<html.indexOf('id="dailyAccess"'));
+assert.ok(html.indexOf('id="dashboard"')<html.indexOf('id="dailyAccess"'));
 assert.ok(html.indexOf('id="dailyAccess"')<html.indexOf('id="sourceSettings"'));
 assert.match(html,/id="sourceReceipt" class="sub" role="status"/);
 assert.ok(html.indexOf('id="productionReload"')<html.indexOf('id="productionAuto"')&&html.indexOf('id="productionAuto"')<html.indexOf('id="sourceSettings"'));
@@ -152,7 +155,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.29/);
+ assert.match(html,/app\.js\?v=16\.30/);
  console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 

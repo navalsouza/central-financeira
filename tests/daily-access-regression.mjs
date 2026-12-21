@@ -33,6 +33,11 @@ async function scenario(sheetFirst){
  assert.equal(get('productionReload').disabled,false,'falha temporária permite tentar novamente');
  assert.equal(connected,true,'não exige autorizar planilha novamente');
  assert.equal(get('productionLogin').hidden,true);
+ assert.match(get('homeConnection').textContent,/Consulta detalhada indisponível/);
+ await get('homeRefresh').onclick();
+ assert.equal(requests,1,'Atualizar no topo não repete a consulta detalhada bloqueada');
+ assert.match(get('productionStatus').textContent,/Falha temporária de rede/);
+
  await get('productionReload').onclick();
  assert.equal(requests,2);
  const add=async(...objects)=>{get('smartFile').files=objects.map(x=>({size:100,text:async()=>JSON.stringify(x)}));await get('smartFile').onchange()};
@@ -155,7 +160,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.30/);
+ assert.match(html,/app\.js\?v=16\.31/);
  console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 

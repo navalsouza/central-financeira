@@ -18,12 +18,44 @@ function convert(tables){
  if(commission)warnings.push('Barraca: '+commission+' divergências históricas de saldo de comissão. Totais de funcionários preservados; confira pagamentos na origem.');
  return {backup:{format:'barraca-pilot-v1',data:state},warnings,lastDate:archive.lastDate,rows:archive.history.length};
 }
+// Classify only Google error identifiers. Never render a raw error body,
+// request URL, project metadata, credentials, or server-provided text.
+async function googleFailure(response,url){
+ let code,message;
+ if(response.status===401){
+  code='SHEETS_AUTH_EXPIRED';message='Autorização da planilha expirada. Autorize a leitura novamente.';
+ }else if(response.status===403){
+  let payload;
+  try{payload=(await response.json())?.error}catch{}
+  const reasons=new Set(Array.isArray(payload?.details)?payload.details.slice(0,12)
+   .filter(x=>x?.['@type']==='type.googleapis.com/google.rpc.ErrorInfo')
+   .map(x=>x.reason):[]);
+  const legacy=new Set(Array.isArray(payload?.errors)?payload.errors.slice(0,12).map(x=>x?.reason):[]);
+  const isSheets=new URL(url).hostname==='sheets.googleapis.com';
+  if(isSheets&&(reasons.has('SERVICE_DISABLED')||legacy.has('accessNotConfigured'))){
+   code='SHEETS_API_DISABLED';message='A API do Google Sheets está desativada ou indisponível no projeto da Central. Reautorizar a planilha não resolve esse bloqueio.';
+  }else if(reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT')||legacy.has('insufficientPermissions')){
+   code='SHEETS_SCOPE_DENIED';message='O Google não liberou a permissão de leitura de planilhas para a Central. Autorize novamente com a conta administrativa.';
+  }else if(reasons.has('RATE_LIMIT_EXCEEDED')||reasons.has('QUOTA_EXCEEDED')||legacy.has('rateLimitExceeded')||legacy.has('userRateLimitExceeded')){
+   code='SHEETS_LIMIT';message='O Google limitou temporariamente as consultas da planilha. O resumo recebido continua disponível.';
+  }else{
+   code='SHEETS_ACCESS_DENIED';message=isSheets?'Google Sheets sem acesso à planilha pela Central (403). O Google não informou se o bloqueio é da conta, do arquivo ou do projeto.':'O Google recusou a verificação da conta autorizada (403).';
+  }
+ }else if(response.status===404&&new URL(url).hostname==='sheets.googleapis.com'){
+  code='SHEETS_NOT_FOUND';message='O Google não encontrou a planilha para esta autorização. Confira o acesso da conta ao arquivo original.';
+ }else if(response.status===429){
+  code='SHEETS_LIMIT';message='O Google limitou temporariamente as consultas da planilha. O resumo recebido continua disponível.';
+ }else{
+  code='SHEETS_UNAVAILABLE';message='Consulta da planilha indisponível (HTTP '+response.status+').';
+ }
+ return Object.assign(Error(message),{code});
+}
 function create({getToken,getAccount,fetcher=(...a)=>fetch(...a)}){
  let busy=false;
  async function get(url,token){
   const r=await fetcher(url,{method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)});
   check(getToken()===token,'Autorização da planilha alterada.');
-  check(r.ok,r.status===401?'Autorização da planilha expirada.':r.status===403?'Google Sheets sem acesso. Confira a autorização de leitura e a ativação da API.':'Consulta da planilha indisponível (HTTP '+r.status+').');
+  if(!r.ok){const failure=await googleFailure(r,url);check(getToken()===token,'Autorização da planilha alterada.');throw failure;}
   return r.json();
  }
  async function account(token){

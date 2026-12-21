@@ -28,6 +28,14 @@ const fetcher=async(url,init)=>{
  assert.equal(new URL(url).pathname,'/v4/spreadsheets/'+id+'/values:batchGet');
  assert.equal(new URL(url).searchParams.getAll('ranges').length,5);
  if(mode==='denied')return {ok:false,status:403};
+ if(mode==='disabled'||mode==='scope'||mode==='quota')return new Response(JSON.stringify({error:{
+  message:'Never show raw marker: fake-private-project',
+  details:[{'@type':'type.googleapis.com/google.rpc.ErrorInfo',reason:{disabled:'SERVICE_DISABLED',scope:'ACCESS_TOKEN_SCOPE_INSUFFICIENT',quota:'QUOTA_EXCEEDED'}[mode]}]
+ }}),{status:403});
+ if(mode==='legacy-disabled')return new Response(JSON.stringify({error:{errors:[{reason:'accessNotConfigured'}]}}),{status:403});
+ if(mode==='not-found')return new Response('{}',{status:404});
+ if(mode==='changed-error')return {ok:false,status:403,json:async()=>{token=null;return {error:{errors:[{reason:'accessNotConfigured'}]}};}};
+
  return {ok:true,json:async()=>{if(mode==='changed')token=null;return {...response,spreadsheetId:mode==='wrong'?'other':id}}};
 };
 const reader=S.create({getToken:()=>token,getAccount:()=>subject,fetcher});
@@ -37,6 +45,14 @@ const n=calls.length;await assert.rejects(()=>reader.load('other@example.invalid
 mode='unverified';await assert.rejects(()=>reader.load(account),/Identidade/);
 mode='wrong';await assert.rejects(()=>reader.load(account),/incompleta/);
 mode='denied';await assert.rejects(()=>reader.load(account),/sem acesso/);
+for(const [m,code,fragment] of [['disabled','SHEETS_API_DISABLED','API do Google Sheets está desativada'],
+ ['legacy-disabled','SHEETS_API_DISABLED','API do Google Sheets está desativada'],
+ ['scope','SHEETS_SCOPE_DENIED','permissão de leitura'],
+ ['quota','SHEETS_LIMIT','limitou temporariamente'],['not-found','SHEETS_NOT_FOUND','não encontrou a planilha']]){
+ mode=m;await assert.rejects(()=>reader.load(account),error=>error.code===code&&error.message.includes(fragment)&&!error.message.includes('fake-private-project'));
+}
+mode='changed-error';await assert.rejects(()=>reader.load(account),/alterada/);token='fake-token';
+
 mode='changed';await assert.rejects(()=>reader.load(account),/alterada/);token='fake-token';
 const P=globalThis.CentralProductionRead;
 let expected;

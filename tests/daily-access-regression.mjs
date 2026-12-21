@@ -160,7 +160,7 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match(html,/id="personalFollowGuide"/);
  assert.match(code,/aguardando confirmação do Personal/);
  assert.match(code,/Sem confirmação de recebimento do Personal/);
- assert.match(html,/app\.js\?v=16\.31/);
+ assert.match(html,/app\.js\?v=16\.32/);
  console.log('Acompanhamento: competência fixa, prazo, pausa com origem verificada e confirmação mesmo sem mudanças.');
 }
 
@@ -210,3 +210,31 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
 }
 
 await import('./pwa-regression.mjs');
+
+{
+ const code=readFileSync(new URL('../pilot/app.js',import.meta.url),'utf8');
+ const block=code.slice(code.indexOf('const returnAccountKey='),code.indexOf('const siaRelayEndpoint'));
+ const memory=new Map();let callback,opts,prompts=0,reads=0,cancels=0;
+ const valid='x.'+Buffer.from(JSON.stringify({sub:'123456'})).toString('base64url')+'.ficticio';
+ const wrong='x.'+Buffer.from(JSON.stringify({sub:'999999'})).toString('base64url')+'.ficticio';
+ const api={initialize:x=>{opts=x;callback=x.callback},renderButton(){},prompt(){prompts++},cancel(){cancels++},disableAutoSelect(){}};
+ const env={productionReader:{},CentralConfig:{clientId:'fake'},google:{accounts:{id:api}},window:{google:{accounts:{id:api}}},
+  localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)},
+  navigator:{onLine:true},document:{hidden:false},atob,stockToken:null,productionBusy:false,busy:false,cloudBusy:false,sheetBusy:false,
+  auto:false,productionEpoch:0,productionIssue:'',productionAuto:false,source:'',$:()=>({}),refreshProduction(){},
+  receiveSiaShared(){reads++},consultWhenReady(){}};
+ vm.runInNewContext(block,env);
+ env.initProductionIdentity();
+ assert.equal(prompts,0);assert.equal(opts.auto_select,false);
+ callback({credential:valid,select_by:'btn'});assert.equal(reads,1);assert.equal(memory.size,0);
+ env.markGoogleVerified(valid);assert.deepEqual([...memory.values()],['123456']);
+ env.stockToken=null;env.navigator.onLine=false;env.initProductionIdentity();
+ assert.equal(opts.login_hint,'123456');assert.equal(prompts,0);
+ env.navigator.onLine=true;env.googleReturn();env.googleReturn();assert.equal(prompts,1);
+ callback({credential:wrong,select_by:'fedcm_auto'});assert.equal(reads,1);
+ callback({credential:valid,select_by:'fedcm_auto'});assert.equal(reads,2);
+ env.forgetGoogle();env.stockToken=null;
+ callback({credential:valid,select_by:'fedcm_auto'});assert.equal(reads,2);
+ assert.equal(memory.size,0);assert.equal(cancels,1);
+ callback({credential:valid,select_by:'btn'});assert.equal(reads,3);
+}

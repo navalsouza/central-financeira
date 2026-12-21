@@ -200,3 +200,5 @@ console.log('Transferência direta: ação junto aos resultados e mesma validaç
  assert.match($('personalFollowStatus').textContent,/pausado/);
  console.log('Confirmação real: envio sem presunção de recebimento, timeout, rejeição de ACK incorreto e confirmação válida em sessão.');
 }
+
+await import('./pwa-regression.mjs');

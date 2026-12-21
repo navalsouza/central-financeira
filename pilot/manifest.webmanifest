@@ -1,0 +1,16 @@
+{
+  "id": "/pilot/",
+  "name": "Central Financeira",
+  "short_name": "Central",
+  "description": "Resultados da Barraca e do Estoque",
+  "lang": "pt-BR",
+  "start_url": "/pilot/",
+  "scope": "/pilot/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#163b5e",
+  "icons": [
+    {"src":"central-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"central-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

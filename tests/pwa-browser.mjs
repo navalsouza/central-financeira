@@ -3,7 +3,9 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const types={html:'text/html',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
+let offline=false;
 const server=createServer(async(req,res)=>{
+  if(offline){req.socket.destroy();return;}
   const path=new URL(req.url,'http://localhost').pathname;
   if(!/^\/(?:pilot|migration)\/[a-z0-9/.-]*$/i.test(path)||path.includes('..')){res.writeHead(404).end();return;}
   const name=path.endsWith('/')?path+'index.html':path;
@@ -29,11 +31,11 @@ try{
   const install=await cdp.send('Page.getInstallabilityErrors');
   assert.deepEqual(install.installabilityErrors,[]);
   assert.deepEqual(await page.evaluate(async()=> (await (await caches.open('central-financeira-pwa-offline-v1')).keys()).map(r=>new URL(r.url).pathname)),['/pilot/offline.html']);
-  await ctx.setOffline(true);
+  offline=true;
   await page.reload();
   await page.getByRole('heading',{name:'Sem conexão'}).waitFor();
   assert.equal(await page.getByRole('heading',{name:'Resultado do negócio'}).count(),0);
-  await ctx.setOffline(false);
+  offline=false;
   await page.getByRole('link',{name:'Tentar novamente'}).click();
   await page.getByRole('heading',{name:'Resultado do negócio'}).waitFor();
   assert.deepEqual(errors,[]);
